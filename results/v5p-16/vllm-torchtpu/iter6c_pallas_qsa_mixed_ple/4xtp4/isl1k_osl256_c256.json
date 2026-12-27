@@ -1,0 +1,79 @@
+{
+  "label": "iter6c_pallas_qsa_mixed_ple_4xtp4:isl1k_osl256_c256",
+  "engine": "vllm-torchtpu",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "num_chips": 16,
+  "api_mode": "completions",
+  "input_tokens_target": 1024,
+  "input_tokens_actual_mean": 1030.6,
+  "output_tokens_target": 256,
+  "output_tokens_actual_mean": 256,
+  "prefix_tokens": 0,
+  "prefix_ratio": 0.0,
+  "hit_request_rate": 0.0,
+  "num_prefix_groups": 0,
+  "ignore_eos": true,
+  "concurrency": 256,
+  "num_requests": 512,
+  "completed_requests": 512,
+  "failed_requests": 0,
+  "wall_time_s": 15.37,
+  "req_per_s": 33.312,
+  "input_tok_s": 34332.62,
+  "output_tok_s": 8527.88,
+  "total_tok_s": 42860.51,
+  "output_tok_s_per_chip": 532.99,
+  "output_tok_s_per_user": 38.12,
+  "ttft_ms": {
+    "p50": 804.16,
+    "p90": 2173.46,
+    "p99": 2562.23,
+    "mean": 1083.89,
+    "min": 128.23,
+    "max": 2592.35
+  },
+  "tpot_ms": {
+    "p50": 26.23,
+    "p90": 27.65,
+    "p99": 29.3,
+    "mean": 25.59
+  },
+  "itl_ms": {
+    "p50": 20.19,
+    "p90": 20.65,
+    "p99": 266.42,
+    "mean": 25.59
+  },
+  "e2e_ms": {
+    "p50": 7598.86,
+    "p90": 8976.95,
+    "p99": 9523.17,
+    "mean": 7609.38
+  },
+  "server_prefix_cache_hit_rate": 0.0,
+  "server_spec_accept_rate": null,
+  "server_metrics_delta": {
+    "vllm:external_prefix_cache_hits_created": 0.0,
+    "vllm:external_prefix_cache_hits_total": 0.0,
+    "vllm:external_prefix_cache_queries_created": 0.0,
+    "vllm:external_prefix_cache_queries_total": 0.0,
+    "vllm:generation_tokens_total": 131072.0,
+    "vllm:kv_cache_usage_perc": 0.0,
+    "vllm:num_preemptions_created": 0.0,
+    "vllm:num_preemptions_total": 0.0,
+    "vllm:prefix_cache_hits_created": 0.0,
+    "vllm:prefix_cache_hits_total": 0.0,
+    "vllm:prefix_cache_queries_created": 0.0,
+    "vllm:prefix_cache_queries_total": 527686.0,
+    "vllm:prompt_tokens_total": 527686.0,
+    "vllm:request_num_preemptions_bucket": 4096.0,
+    "vllm:request_num_preemptions_count": 512.0,
+    "vllm:request_num_preemptions_created": 0.0,
+    "vllm:request_num_preemptions_sum": 0.0
+  },
+  "sample_outputs": [
+    " cache cache cache cache\n\n# The AI Hardware Stack: From Transistors to Tokens\n\nA complete technical reference for understanding the AI hardware stack \u2014 from semiconductor physics to model deployment. ",
+    " index index index gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather"
+  ],
+  "errors": []
+}

@@ -1,0 +1,50 @@
+
+================ XPROF ITER3A EP4+HCSP PREFILL_ONLY (/dev/shm/xprof/iter3a_ep4_hcsp/prefill_only/plugins/profile/2026_12_26_02_11_04/rank0_<tpu-worker-node>.xplane.pb) ================
+TOTAL DEVICE SELF TIME: 21125.15 ms (rows=13551)
+  async-done                        12413.01 ms ( 58.8%)
+  data formatting                    2984.75 ms ( 14.1%)
+  convolution fusion                 1338.43 ms (  6.3%)
+  loop fusion                        1316.09 ms (  6.2%)
+  sort                                879.25 ms (  4.2%)
+  custom-call                         587.58 ms (  2.8%)
+  all-gather                          300.60 ms (  1.4%)
+  all-reduce-scatter fusion           247.40 ms (  1.2%)
+  output fusion                       147.21 ms (  0.7%)
+  dynamic-slice                       141.71 ms (  0.7%)
+  gather_offload_async_done.86                 | async-done             |   606.55ms (  2.9%) | n=7616.0 | HBM
+  gather_offload_async_done.82                 | async-done             |   606.52ms (  2.9%) | n=7616.0 | HBM
+  gather_offload_async_done.74                 | async-done             |   606.50ms (  2.9%) | n=7616.0 | HBM
+  gather_offload_async_done.78                 | async-done             |   606.36ms (  2.9%) | n=7616.0 | HBM
+  gather_offload_async_done.70                 | async-done             |   472.53ms (  2.2%) | n=5936.0 | HBM
+  gather_offload_async_done.50                 | async-done             |   457.88ms (  2.2%) | n=5584.0 | HBM
+  gather_offload_async_done.58                 | async-done             |   444.82ms (  2.1%) | n=5584.0 | HBM
+  gather_offload_async_done.62                 | async-done             |   444.72ms (  2.1%) | n=5584.0 | HBM
+  gather_offload_async_done.66                 | async-done             |   444.63ms (  2.1%) | n=5584.0 | HBM
+  gather_offload_async_done.54                 | async-done             |   444.54ms (  2.1%) | n=5584.0 | HBM
+  gather_offload_custom_fusion.506.cloned.1.ca | async-done             |   302.88ms (  1.4%) | n=3808.0 | HBM
+  gather_offload_custom_fusion.498.cloned.1.ca | async-done             |   302.87ms (  1.4%) | n=3808.0 | HBM
+
+================ XPROF ITER3A EP4+HCSP DECODE_ONLY (/dev/shm/xprof/iter3a_ep4_hcsp/decode_only/plugins/profile/2026_12_26_02_13_07/rank0_<tpu-worker-node>.xplane.pb) ================
+TOTAL DEVICE SELF TIME: 159.75 ms (rows=9865)
+  loop fusion                          57.38 ms ( 35.9%)
+  data formatting                      18.78 ms ( 11.8%)
+  async-done                           16.69 ms ( 10.4%)
+  convolution fusion                   12.46 ms (  7.8%)
+  custom-call                          11.03 ms (  6.9%)
+  sort                                  8.10 ms (  5.1%)
+  all-reduce                            7.05 ms (  4.4%)
+  all-gather                            6.58 ms (  4.1%)
+  custom fusion                         4.51 ms (  2.8%)
+  dynamic-slice                         4.05 ms (  2.5%)
+  slice_bitcast_fusion                         | loop fusion            |    18.62ms ( 11.7%) | n=10.0 | HBM
+  slice_bitcast_fusion.1                       | loop fusion            |     7.84ms (  4.9%) | n=10.0 | HBM
+  copy.3861                                    | data formatting        |     1.78ms (  1.1%) | n=10.0 | HBM
+  pad_maximum_fusion.20                        | loop fusion            |     1.26ms (  0.8%) | n=10.0 | HBM
+  fusion                                       | convolution fusion     |     1.21ms (  0.8%) | n=12.0 | HBM
+  gather_fusion.61                             | custom fusion          |     0.89ms (  0.6%) | n=10.0 | HBM
+  gather_offload_async_done.18                 | async-done             |     0.78ms (  0.5%) | n=36.0 | HBM
+  gather_offload_async_done                    | async-done             |     0.66ms (  0.4%) | n=30.0 | HBM
+  gather_offload_async_done.2                  | async-done             |     0.65ms (  0.4%) | n=30.0 | HBM
+  gather_offload_async_done.4                  | async-done             |     0.65ms (  0.4%) | n=30.0 | HBM
+  gather_offload_async_done.14                 | async-done             |     0.64ms (  0.4%) | n=30.0 | HBM
+  gather_offload_async_done.16                 | async-done             |     0.64ms (  0.4%) | n=30.0 | HBM

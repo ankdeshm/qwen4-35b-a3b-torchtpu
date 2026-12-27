@@ -1,0 +1,85 @@
+--- a/vllm_torchtpu/models/qwen4_exp/kernels/qsa.py
++++ b/vllm_torchtpu/models/qwen4_exp/kernels/qsa.py
+@@ -1372,7 +1372,7 @@
+         (n_tiles, n_sub, 32, 128),
+     )
+     tile_max_pos = jnp.max(
+-        jnp.where(valid, positions, 0).reshape(n_tiles, bq), axis=1
++        jnp.where(valid, positions, -1).reshape(n_tiles, bq), axis=1
+     ).astype(jnp.int32)
+ 
+     expand_main = _make_expand_main_4(q.dtype)
+@@ -2213,15 +2213,32 @@
+ 
+     def _run_pallas_sparse() -> jax.Array:
+         if prefill_fused_ok:
+-            single_req = query_start_loc[1] == query_start_loc[num_reqs]
++            # Handle both pure single-request prefill and mixed chunked-prefill +
++            # decode batches (e.g., 1-2 prefill chunks + N decode tokens in one step):
++            # route every request with >= _PREFILL_BQ_LO sparse tokens through the
++            # fused prefill kernel (empty tiles skip in O(1) via tile_max_p == -1),
++            # then handle any remaining sparse decode tokens in one _pallas_decode_qsa call.
++            def _req_sparse_counts(rem_sp: jax.Array) -> jax.Array:
++                safe_req = jnp.where(rem_sp, request, jnp.int32(0))
++                return jax.ops.segment_sum(
++                    rem_sp.astype(jnp.int32), safe_req, num_segments=num_reqs
++                )
+ 
+-            def _prefill_single_req() -> jax.Array:
++            def _prefill_cond(state):
++                _, rem_sp = state
++                return jnp.max(_req_sparse_counts(rem_sp)) >= _PREFILL_BQ_LO
++
++            def _prefill_body(state):
++                cur_out, rem_sp = state
++                counts = _req_sparse_counts(rem_sp)
++                r_dom = jnp.argmax(counts)
++                dom_mask = rem_sp & (request == r_dom)
+                 sp_out = _pallas_prefill_fused(
+                     q,
+                     index_q,
+-                    positions,
+-                    valid,
+-                    block_tables_2d[0],
++                    jnp.where(dom_mask, positions, jnp.int32(0)),
++                    dom_mask,
++                    block_tables_2d[r_dom],
+                     main_flat,
+                     idx_flat,
+                     kv_scales,
+@@ -2232,18 +2249,22 @@
+                     topk_blocks=topk_blocks,
+                     scale=scale,
+                 )
+-                return jnp.where(sparse[:, None, None], sp_out, dense_out)
++                next_out = jnp.where(dom_mask[:, None, None], sp_out, cur_out)
++                next_rem = rem_sp & (~dom_mask)
++                return next_out, next_rem
+ 
++            out_after_prefill, rem_sparse = lax.while_loop(
++                _prefill_cond, _prefill_body, (dense_out, sparse)
++            )
+             return lax.cond(
+-                single_req,
+-                _prefill_single_req,
++                jnp.any(rem_sparse),
+                 lambda: _pallas_decode_qsa(
+                     q,
+                     index_q,
+-                    dense_out,
++                    out_after_prefill,
+                     request,
+                     positions,
+-                    sparse,
++                    rem_sparse,
+                     block_tables_2d,
+                     main_flat,
+                     idx_flat,
+@@ -2254,6 +2275,7 @@
+                     topk_blocks=topk_blocks,
+                     scale=scale,
+                 ),
++                lambda: out_after_prefill,
+             )
+ 
+         return _pallas_decode_qsa(

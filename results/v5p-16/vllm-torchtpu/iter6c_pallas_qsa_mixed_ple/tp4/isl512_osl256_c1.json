@@ -1,0 +1,79 @@
+{
+  "label": "iter6a_pallas_qsa_ple_tp4:isl512_osl256_c1",
+  "engine": "vllm-torchtpu",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "num_chips": 4,
+  "api_mode": "completions",
+  "input_tokens_target": 512,
+  "input_tokens_actual_mean": 516.8,
+  "output_tokens_target": 256,
+  "output_tokens_actual_mean": 256,
+  "prefix_tokens": 0,
+  "prefix_ratio": 0.0,
+  "hit_request_rate": 0.0,
+  "num_prefix_groups": 0,
+  "ignore_eos": true,
+  "concurrency": 1,
+  "num_requests": 4,
+  "completed_requests": 4,
+  "failed_requests": 0,
+  "wall_time_s": 7.965,
+  "req_per_s": 0.502,
+  "input_tok_s": 259.5,
+  "output_tok_s": 128.56,
+  "total_tok_s": 388.06,
+  "output_tok_s_per_chip": 32.14,
+  "output_tok_s_per_user": 131.87,
+  "ttft_ms": {
+    "p50": 57.44,
+    "p90": 57.55,
+    "p99": 57.59,
+    "mean": 57.46,
+    "min": 57.38,
+    "max": 57.6
+  },
+  "tpot_ms": {
+    "p50": 7.58,
+    "p90": 7.59,
+    "p99": 7.59,
+    "mean": 7.58
+  },
+  "itl_ms": {
+    "p50": 7.58,
+    "p90": 7.65,
+    "p99": 7.77,
+    "mean": 7.58
+  },
+  "e2e_ms": {
+    "p50": 1991.27,
+    "p90": 1991.7,
+    "p99": 1991.76,
+    "mean": 1991.22
+  },
+  "server_prefix_cache_hit_rate": 0.0,
+  "server_spec_accept_rate": null,
+  "server_metrics_delta": {
+    "vllm:kv_cache_usage_perc": 0.0,
+    "vllm:prefix_cache_queries_total": 2067.0,
+    "vllm:prefix_cache_queries_created": 0.0,
+    "vllm:prefix_cache_hits_total": 0.0,
+    "vllm:prefix_cache_hits_created": 0.0,
+    "vllm:external_prefix_cache_queries_total": 0.0,
+    "vllm:external_prefix_cache_queries_created": 0.0,
+    "vllm:external_prefix_cache_hits_total": 0.0,
+    "vllm:external_prefix_cache_hits_created": 0.0,
+    "vllm:num_preemptions_total": 0.0,
+    "vllm:num_preemptions_created": 0.0,
+    "vllm:prompt_tokens_total": 2067.0,
+    "vllm:generation_tokens_total": 1024.0,
+    "vllm:request_num_preemptions_bucket": 32.0,
+    "vllm:request_num_preemptions_count": 4.0,
+    "vllm:request_num_preemptions_sum": 0.0,
+    "vllm:request_num_preemptions_created": 0.0
+  },
+  "sample_outputs": [
+    " index buffer headroom quantize vector headroom gather scalar kernel scalar kernel matrix headroom gather scalar kernel matrix headroom gather scalar kernel matrix headroom gather scalar kernel matrix",
+    " gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gat"
+  ],
+  "errors": []
+}

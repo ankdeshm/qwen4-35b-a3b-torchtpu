@@ -1,0 +1,347 @@
+diff --git a/vllm_torchtpu/models/qwen4_exp/kernels/qsa.py b/vllm_torchtpu/models/qwen4_exp/kernels/qsa.py
+index 6d58508..9734291 100644
+--- a/vllm_torchtpu/models/qwen4_exp/kernels/qsa.py
++++ b/vllm_torchtpu/models/qwen4_exp/kernels/qsa.py
+@@ -22,8 +22,9 @@ import jax.numpy as jnp
+ 
+ # Chunk sizes bounding HBM/VMEM peak during tiled sparse attention.
+ SPARSE_TOKEN_BATCH = 64
+-_SPARSE_ATTN_BATCH = 8
++_SPARSE_ATTN_BATCH = 32
+ SPARSE_BLOCK_TILE = 4096
++_MAX_LUT_PAGES = 512
+ 
+ _FP8_MAX = float(jnp.finfo(jnp.float8_e4m3fn).max)
+ _RAW_KEY_HEAD = 0
+@@ -212,7 +213,7 @@ def _update_index_pool(
+ 
+ def _topk_for_req(
+     updated_index: _PagedRows,
+-    req: jax.Array,
++    req_lut: tuple[jax.Array, jax.Array | None],
+     visible: jax.Array,
+     iq: jax.Array,
+     *,
+@@ -242,7 +243,7 @@ def _topk_for_req(
+         def score_tile() -> tuple[jax.Array, jax.Array]:
+             bids = tile_start + tile_offsets
+             keys = updated_index.read(
+-                updated_index.slots(req, bids * ratio + ratio - 1),
++                updated_index.slots_for_table(req_lut, bids * ratio + ratio - 1),
+                 _POOLED_KEY_HEAD,
+                 index_head_dim,
+             ).astype(matmul_dtype)
+@@ -272,8 +273,9 @@ def _topk_for_req(
+ 
+ 
+ def _attend_one(
+-    args: tuple[jax.Array, jax.Array, jax.Array, jax.Array],
++    args: tuple[jax.Array, jax.Array, jax.Array],
+     *,
++    req_lut: tuple[jax.Array, jax.Array | None],
+     main_rows: _PagedRows,
+     kv_scales: jax.Array,
+     num_heads: int,
+@@ -284,37 +286,57 @@ def _attend_one(
+     matmul_dtype: jnp.dtype,
+ ) -> jax.Array:
+     """Computes sparse GQA attention for one token over selected blocks + tail."""
+-    req, pos, top, qh = args
++    pos, top, qh = args
+     group = num_heads // num_kv_heads
+-    k_heads = jnp.arange(num_kv_heads) * 2
+     visible_blocks = (pos + 1) // ratio
+-    selected = (top[:, None] * ratio + jnp.arange(ratio)).reshape(-1)
+     tail = visible_blocks * ratio + jnp.arange(ratio - 1)
+-    keep = jnp.concatenate([jnp.ones(selected.shape, bool), tail <= pos])
+-    slots = main_rows.slots(req, jnp.concatenate([selected, tail]))
+-    k = main_rows.read(slots, k_heads, head_dim)
+-    v = main_rows.read(slots, k_heads + 1, head_dim)
+-    # Zero masked tail slots so uninitialized fp8 NaNs cannot poison 0 * NaN.
+-    k = jnp.where(
+-        keep[:, None, None],
+-        (k.astype(jnp.float32) * kv_scales[0]).astype(matmul_dtype),
+-        0,
+-    )
+-    v = jnp.where(
+-        keep[:, None, None],
+-        (v.astype(jnp.float32) * kv_scales[1]).astype(matmul_dtype),
+-        0,
+-    )
++    if main_rows.page_tokens % ratio == 0:
++        # Each ratio-token block lies inside a single page: look up one page per
++        # block (plus the tail block), expand to contiguous token slots, and
++        # drop the unused final tail slot before a single native-layout K+V read.
++        all_blocks = jnp.concatenate([top, visible_blocks[None]])
++        block_starts = main_rows.block_start_slots_for_table(req_lut, all_blocks, ratio)
++        slots = (
++            block_starts[:, None] + jnp.arange(ratio, dtype=jnp.int32)
++        ).reshape(-1)[:-1]
++        keep = jnp.concatenate(
++            [jnp.ones(top.shape[0] * ratio, bool), tail <= pos]
++        )
++    else:
++        selected = (top[:, None] * ratio + jnp.arange(ratio)).reshape(-1)
++        keep = jnp.concatenate([jnp.ones(selected.shape, bool), tail <= pos])
++        slots = main_rows.slots_for_table(
++            req_lut, jnp.concatenate([selected, tail])
++        )
++    # Pad per-query KV length to a multiple of 8 (e.g. 2051 -> 2056) so XLA
++    # reshapes [B*S, 2, D] -> [B, S, 2, D] as a zero-cost T(8,128) bitcast.
++    pad_s = (-slots.shape[0]) % 8
++    if pad_s:
++        slots = jnp.pad(slots, (0, pad_s))
++        keep = jnp.pad(keep, (0, pad_s), constant_values=False)
++    # Redirect masked tail/padding slots to slots[0] (always valid & finite for
++    # every sparse query) so unwritten fp8 NaNs are never read into 0 * NaN.
++    slots = jnp.where(keep, slots, slots[0])
++    # Gather K and V together on the native flat token layout (all 4 SparseCores,
++    # zero pool relayout copy), keep KV in matmul_dtype (no f32 HBM round-trip),
++    # and fold scalar kv_scales into QK^T logits and PV output.
++    kv = main_rows.read_kv(slots, num_kv_heads, head_dim)
++    if kv.dtype != matmul_dtype:
++        kv = kv.astype(matmul_dtype)
++    k, v = kv[0], kv[1]
+     qg = qh.astype(matmul_dtype).reshape(num_kv_heads, group, head_dim)
+     logits = jnp.where(
+         keep,
+-        jnp.einsum("kgd,skd->kgs", qg, k, preferred_element_type=jnp.float32) * scale,
++        jnp.einsum("kgd,skd->kgs", qg, k, preferred_element_type=jnp.float32)
++        * (scale * kv_scales[0]),
+         -jnp.inf,
+     )
+     probs = jax.nn.softmax(logits, axis=-1).astype(matmul_dtype)
+-    return jnp.einsum(
+-        "kgs,skd->kgd", probs, v, preferred_element_type=jnp.float32
+-    ).reshape(num_heads, head_dim)
++    out = (
++        jnp.einsum("kgs,skd->kgd", probs, v, preferred_element_type=jnp.float32)
++        * kv_scales[1]
++    )
++    return out.reshape(num_heads, head_dim)
+ 
+ 
+ def _pad_chunks(arr: jax.Array, *, chunk_size: int, pad: int) -> jax.Array:
+@@ -357,10 +379,14 @@ def _run_sparse_attention(
+     chunk_size = min(num_tokens, token_batch)
+     pad = (-num_tokens) % chunk_size
+ 
+-    def topk(req: jax.Array, visible: jax.Array, iq: jax.Array) -> jax.Array:
++    def topk(
++        req_lut: tuple[jax.Array, jax.Array | None],
++        visible: jax.Array,
++        iq: jax.Array,
++    ) -> jax.Array:
+         return _topk_for_req(
+             updated_index,
+-            req,
++            req_lut,
+             visible,
+             iq,
+             ratio=ratio,
+@@ -372,10 +398,12 @@ def _run_sparse_attention(
+         )
+ 
+     def attend(
+-        args: tuple[jax.Array, jax.Array, jax.Array, jax.Array],
++        req_lut: tuple[jax.Array, jax.Array | None],
++        args: tuple[jax.Array, jax.Array, jax.Array],
+     ) -> jax.Array:
+         return _attend_one(
+             args,
++            req_lut=req_lut,
+             main_rows=main_rows,
+             kv_scales=kv_scales,
+             num_heads=num_heads,
+@@ -393,8 +421,9 @@ def _run_sparse_attention(
+         req, pos, iq, qh, sp, dout = tok
+ 
+         def compute() -> jax.Array:
+-            top = topk(req, ((pos + 1) // ratio)[None], iq[None])[0]
+-            return attend((req, pos, top, qh)).astype(dense_out.dtype)
++            req_lut = main_rows.req_lut(req)
++            top = topk(req_lut, ((pos + 1) // ratio)[None], iq[None])[0]
++            return attend(req_lut, (pos, top, qh)).astype(dense_out.dtype)
+ 
+         return None, jax.lax.cond(sp, compute, lambda: dout)
+ 
+@@ -404,14 +433,48 @@ def _run_sparse_attention(
+     ) -> tuple[None, jax.Array]:
+         c_req, c_pos, c_iq, c_q, c_sp, c_dout = chunk
+ 
+-        def single_req() -> jax.Array:
+-            top = topk(c_req[0], (c_pos + 1) // ratio, c_iq)
+-            c_out = jax.lax.map(
+-                attend,
+-                (c_req, c_pos, top, c_q),
+-                batch_size=min(chunk_size, _SPARSE_ATTN_BATCH),
++        def single_tok(idx: jax.Array, req0: jax.Array) -> jax.Array:
++            req_lut = main_rows.req_lut(req0)
++            pos = c_pos[idx]
++            top = topk(req_lut, ((pos + 1) // ratio)[None], c_iq[idx][None])[0]
++            out_i = attend(req_lut, (pos, top, c_q[idx])).astype(dense_out.dtype)
++            return c_dout.at[idx].set(out_i)
++
++        def single_req(req0: jax.Array) -> jax.Array:
++            req_lut = main_rows.req_lut(req0)
++            visible = jnp.where(c_sp, (c_pos + 1) // ratio, 0)
++            top = topk(req_lut, visible, c_iq)
++            attn_batch = min(chunk_size, _SPARSE_ATTN_BATCH)
++            rem = (-chunk_size) % attn_batch
++
++            def attend_subbatch(
++                _: None,
++                sub: tuple[jax.Array, jax.Array, jax.Array, jax.Array, jax.Array],
++            ) -> tuple[None, jax.Array]:
++                b_pos, b_top, b_q, b_sp, b_dout = sub
++
++                def run_sub() -> jax.Array:
++                    b_out = jax.vmap(lambda a: attend(req_lut, a))(
++                        (b_pos, b_top, b_q)
++                    )
++                    return jnp.where(
++                        b_sp[:, None, None], b_out.astype(dense_out.dtype), b_dout
++                    )
++
++                return None, jax.lax.cond(jnp.any(b_sp), run_sub, lambda: b_dout)
++
++            _, sub_outs = jax.lax.scan(
++                attend_subbatch,
++                None,
++                (
++                    _pad_chunks(c_pos, chunk_size=attn_batch, pad=rem),
++                    _pad_chunks(top, chunk_size=attn_batch, pad=rem),
++                    _pad_chunks(c_q, chunk_size=attn_batch, pad=rem),
++                    _pad_chunks(c_sp, chunk_size=attn_batch, pad=rem),
++                    _pad_chunks(c_dout, chunk_size=attn_batch, pad=rem),
++                ),
+             )
+-            return jnp.where(c_sp[:, None, None], c_out.astype(dense_out.dtype), c_dout)
++            return sub_outs.reshape(-1, num_heads, head_dim)[:chunk_size]
+ 
+         def per_token() -> jax.Array:
+             _, out = jax.lax.scan(
+@@ -420,7 +483,17 @@ def _run_sparse_attention(
+             return out
+ 
+         def compute_chunk() -> jax.Array:
+-            return jax.lax.cond(jnp.all(c_req == c_req[0]), single_req, per_token)
++            first_sp = jnp.argmax(c_sp)
++            req0 = c_req[first_sp]
++            return jax.lax.cond(
++                jnp.sum(c_sp) == 1,
++                lambda: single_tok(first_sp, req0),
++                lambda: jax.lax.cond(
++                    jnp.all((~c_sp) | (c_req == req0)),
++                    lambda: single_req(req0),
++                    per_token,
++                ),
++            )
+ 
+         return None, jax.lax.cond(jnp.any(c_sp), compute_chunk, lambda: c_dout)
+ 
+@@ -453,6 +526,38 @@ def _token_requests(
+     return request, chunk_pos, valid
+ 
+ 
++def _table_lut_bytes(req_table: jax.Array, num_pages: int) -> jax.Array | None:
++    """Encodes a 1-D int32 page table [P] as exact 8-bit BF16 byte columns."""
++    if req_table.shape[0] > _MAX_LUT_PAGES or num_pages > (1 << 24):
++        return None
++    t = req_table.astype(jnp.uint32)
++    cols = [(t & 0xFF).astype(jnp.bfloat16)]
++    if num_pages > 256:
++        cols.append(((t >> 8) & 0xFF).astype(jnp.bfloat16))
++    if num_pages > 65536:
++        cols.append(((t >> 16) & 0xFF).astype(jnp.bfloat16))
++    return jnp.stack(cols, axis=-1)
++
++
++def _lookup_table(
++    req_lut: tuple[jax.Array, jax.Array | None], idx: jax.Array
++) -> jax.Array:
++    """Exact 1-D page-table lookup via MXU one-hot matmul (avoids scalar TC gather)."""
++    req_table, table_bytes = req_lut
++    if table_bytes is None:
++        return req_table[idx]
++    oh = jax.nn.one_hot(idx, table_bytes.shape[0], dtype=jnp.bfloat16)
++    vals = jnp.einsum(
++        "...p,pb->...b", oh, table_bytes, preferred_element_type=jnp.float32
++    ).astype(jnp.int32)
++    out = vals[..., 0]
++    if vals.shape[-1] > 1:
++        out = out + (vals[..., 1] << 8)
++    if vals.shape[-1] > 2:
++        out = out + (vals[..., 2] << 16)
++    return out
++
++
+ class _PagedRows:
+     """Token rows of an attention-shaped pool [pages, page, h2/pack, pack, D]."""
+ 
+@@ -462,15 +567,42 @@ class _PagedRows:
+                 f"Qwen4Exp QSA requires a 5-D NHD KV pool, got {pool.shape}."
+             )
+         self.pool = pool
++        self.num_pages = pool.shape[0]
+         self.page_tokens = pool.shape[1]
+         self.tables = block_tables.reshape(num_reqs, -1)
+         self.max_tokens = self.tables.shape[1] * self.page_tokens
+ 
++    def req_lut(self, request: jax.Array) -> tuple[jax.Array, jax.Array | None]:
++        """Hoisted 1-D block table [P] plus optional exact BF16 byte LUT [P, B]."""
++        req_table = self.tables[request]
++        return req_table, _table_lut_bytes(req_table, self.num_pages)
++
+     def slots(self, request: jax.Array, position: jax.Array) -> jax.Array:
+         position = jnp.clip(position, 0, self.max_tokens - 1)
+         page = self.tables[request, position // self.page_tokens]
+         return page * self.page_tokens + position % self.page_tokens
+ 
++    def slots_for_table(
++        self, req_lut: tuple[jax.Array, jax.Array | None], position: jax.Array
++    ) -> jax.Array:
++        """Token slots using a hoisted 1-D request block table."""
++        position = jnp.clip(position, 0, self.max_tokens - 1)
++        page = _lookup_table(req_lut, position // self.page_tokens)
++        return page * self.page_tokens + position % self.page_tokens
++
++    def block_start_slots_for_table(
++        self,
++        req_lut: tuple[jax.Array, jax.Array | None],
++        blocks: jax.Array,
++        ratio: int,
++    ) -> jax.Array:
++        """Start token slots of ``ratio``-token blocks (one page lookup per block)."""
++        blocks_per_page = self.page_tokens // ratio
++        max_blocks = self.tables.shape[1] * blocks_per_page
++        blocks = jnp.clip(blocks, 0, max_blocks - 1)
++        page = _lookup_table(req_lut, blocks // blocks_per_page)
++        return page * self.page_tokens + (blocks % blocks_per_page) * ratio
++
+     def read(self, slots: jax.Array, heads: int | jax.Array, dim: int) -> jax.Array:
+         """Rows [..., (heads,) dim] at ``slots``; K of kv head h is 2h, V is 2h + 1."""
+         pool = self.pool
+@@ -479,6 +611,22 @@ class _PagedRows:
+         heads = jnp.asarray(heads)
+         return rows[..., heads // pack, heads % pack, :dim]
+ 
++    def read_kv(
++        self, slots: jax.Array, num_kv_heads: int, dim: int
++    ) -> jax.Array:
++        """Reads K and V together in one native-layout gather -> [2, ..., kv_heads, dim]."""
++        pool = self.pool
++        groups, pack, width = pool.shape[2:]
++        rows = pool.reshape(-1, groups, pack, width)[slots]
++        if pack == 2 and groups == num_kv_heads:
++            kv = rows if dim == width else rows[..., :dim]
++            return jnp.moveaxis(kv, -2, 0)
++        kv = rows.reshape(*rows.shape[:-3], groups * pack, width)
++        kv = kv[..., : 2 * num_kv_heads, :dim].reshape(
++            *rows.shape[:-3], num_kv_heads, 2, dim
++        )
++        return jnp.moveaxis(kv, -2, 0)
++
+ 
+ def _write_index_rows(
+     pool: jax.Array,

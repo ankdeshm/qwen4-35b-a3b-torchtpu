@@ -1,0 +1,75 @@
+--- a/python/sglang/srt/models/qwen4_exp.py
++++ b/python/sglang/srt/models/qwen4_exp.py
+@@ -1353,6 +1353,59 @@
+             return F.silu(conv_output)
+ 
+         state = conv_state.index_select(0, batch.state_indices).to(dtype=x.dtype)
++        if (
++            not batch.mode.is_target_verify()
++            and not _is_npu
++            and batch.query_start_loc is not None
++        ):
++            # Packed O(T*C) causal dilated depthwise 1D conv avoiding [B, row_width, C] 4.3 GB dense grid.
++            T_tok = x.shape[0]
++            B_req = batch.lengths.shape[0]
++            K_sz = self.conv_kernel_size
++            dil = self.short_conv_dilation
++            S_len = self.short_conv_state_len
++            state_t = state.transpose(1, 2)  # [B, S, C]
++            w_kc = self.conv1d.weight.to(dtype=x.dtype).squeeze(1).transpose(0, 1)  # [K, C]
++            pos_t = torch.arange(T_tok, device=x.device, dtype=torch.long)
++            conv_out_packed = None
++            for k_tap in range(K_sz):
++                lag = (K_sz - 1 - k_tap) * dil
++                src_pos = batch.token_offsets + k_tap * dil
++                from_x = src_pos >= S_len
++                x_idx = (pos_t - lag).clamp(min=0, max=T_tok - 1)
++                s_idx = src_pos.clamp(min=0, max=max(S_len - 1, 0))
++                val_x = x.index_select(0, x_idx)
++                val_s = state_t[batch.req_indices, s_idx]
++                val = torch.where(from_x.unsqueeze(-1), val_x, val_s)
++                term = val * w_kc[k_tap]
++                conv_out_packed = term if conv_out_packed is None else conv_out_packed + term
++
++            state_cols = torch.arange(S_len, device=x.device, dtype=torch.long)
++            all_reqs = torch.arange(B_req, device=x.device, dtype=torch.long)
++            qstart = batch.query_start_loc[:B_req]
++
++            def _packed_gather_state(offsets_vec: torch.Tensor) -> torch.Tensor:
++                pos_grid = offsets_vec.unsqueeze(1) + state_cols.unsqueeze(0)  # [B, S]
++                from_x = pos_grid >= S_len
++                s_idx = pos_grid.clamp(min=0, max=max(S_len - 1, 0))
++                val_s = state_t[all_reqs.unsqueeze(1), s_idx]
++                x_rel = pos_grid - S_len
++                in_bounds = from_x & (x_rel < batch.lengths.unsqueeze(1))
++                x_idx = (qstart.unsqueeze(1) + x_rel).clamp(min=0, max=T_tok - 1)
++                val_x = x[x_idx]
++                val_x = torch.where(in_bounds.unsqueeze(-1), val_x, torch.zeros_like(val_x))
++                return torch.where(from_x.unsqueeze(-1), val_x, val_s).transpose(1, 2)
++
++            next_state = _packed_gather_state(batch.lengths)
++            conv_state[batch.state_indices] = next_state.to(dtype=conv_state.dtype)
++            track = _ple_track_targets(forward_batch, batch)
++            if track is not None:
++                track_indices, track_offsets = track
++                conv_state[track_indices] = _packed_gather_state(track_offsets).to(
++                    dtype=conv_state.dtype
++                )
++            return F.silu(conv_out_packed)
++
+         padded_seq = x.new_zeros(
+             (batch.lengths.shape[0], batch.row_width, self.conv_channels)
+         )
+--- a/sglang_tpu/moe/pallas/sparse_core/ragged_gather_v2.py
++++ b/sglang_tpu/moe/pallas/sparse_core/ragged_gather_v2.py
+@@ -224,8 +224,8 @@
+         )
+ 
+     sc_info = pltpu.get_tpu_info().sparse_core
+-    if sc_info is None:
+-        return x[indices]
++    if sc_info is None or indices.size <= 64:
++        return x[jnp.clip(indices, 0, x.shape[0] - 1)]
+ 
+     hidden_size = x.shape[-1]
+     out_size = indices.size

@@ -1,0 +1,221 @@
+{
+  "kernel": {
+    "base_kernel_path": "scratch_src/sglang_hc_kernel_dev/hc_fused_norm_mix_gate_v2.py",
+    "target_op": "hyper-connections grouped rmsnorm fused low-rank gated mix and combine injection gate",
+    "real_path": "scratch_src/sglang_hc_kernel_dev/hc_fused_norm_mix_gate_v2.py"
+  },
+  "iteration": 3,
+  "max_iterations": 3,
+  "atol": 0.02,
+  "rtol": 0.02,
+  "seed": 1024,
+  "base_kernel_path": "scratch_src/sglang_hc_kernel_dev/hc_fused_norm_mix_gate_v2.py",
+  "baseline_time": 0.09688385,
+  "best_code_path": "~/.tpu-agent-suite/runs/20261226T215255Z-7134f90819ed/artifacts/tpu-kernel-development/k03/iter1/optimized.py",
+  "best_optimized_time": 0.05999,
+  "tpu_version": "TPU v5p",
+  "tpu_spec": {
+    "accelerator": "v5p",
+    "topology": "2x2x4",
+    "chips": 16,
+    "hbm_gb": 95.0,
+    "devices_per_chip": 1,
+    "hbm_gb_per_device": 95.0,
+    "hw_page": "hw-tpu-v5p"
+  },
+  "primary": {
+    "language": "jax",
+    "source_path": "scratch_src/sglang_hc_kernel_dev/hc_fused_norm_mix_gate_v2.py",
+    "context_path": null,
+    "golden_path": null,
+    "golden_meta_path": null,
+    "port_verified": null,
+    "baseline_approved": null
+  },
+  "references": [],
+  "reference_trust": null,
+  "reference_alignment_path": null,
+  "ideas_ledger_path": null,
+  "fusion_context": {
+    "fusion": "convert_reduce_fusion.76",
+    "fused_with": [
+      "convert",
+      "multiply",
+      "reduce",
+      "add"
+    ],
+    "source": "/sgl-workspace/sglang/python/sglang/srt/layers/hyperconnection.py:233",
+    "per_call_us": 133.48,
+    "profiling_report": "results/v5p-16/tpu-agent-suite/diagnostics/qwen4_v5p_sglang_iter5_report.md"
+  },
+  "served_calls": {
+    "cases": [
+      {
+        "label": "sglang_iter5_c64_extend / hyperconnection_block_n2048",
+        "phase": "prefill",
+        "call_shapes": {
+          "operands": [
+            "bf16[2048,8192]",
+            "f32[8192]",
+            "bf16[260,8192]",
+            "bf16[8192,256]"
+          ],
+          "outputs": [
+            "bf16[2048,2048]",
+            "bf16[2048,4]"
+          ]
+        },
+        "per_call_us": 525.6,
+        "share_pct": 40.0,
+        "load": "in/out 1024/256, concurrency 64, chunked extend 2048 tokens (80 calls/step)"
+      },
+      {
+        "label": "sglang_iter5_c64_decode / hyperconnection_block_n64",
+        "phase": "decode",
+        "call_shapes": {
+          "operands": [
+            "bf16[64,8192]",
+            "f32[8192]",
+            "bf16[260,8192]",
+            "bf16[8192,256]"
+          ],
+          "outputs": [
+            "bf16[64,2048]",
+            "bf16[64,4]"
+          ]
+        },
+        "per_call_us": 38.6,
+        "share_pct": 21.7,
+        "load": "in/out 1024/256, concurrency 64 decode (80 calls/step)"
+      },
+      {
+        "label": "sglang_iter5_c1_decode / hyperconnection_block_n1",
+        "phase": "decode",
+        "call_shapes": {
+          "operands": [
+            "bf16[1,8192]",
+            "f32[8192]",
+            "bf16[260,8192]",
+            "bf16[8192,256]"
+          ],
+          "outputs": [
+            "bf16[1,2048]",
+            "bf16[1,4]"
+          ]
+        },
+        "per_call_us": 17.3,
+        "share_pct": 12.5,
+        "load": "in/out 512/256, concurrency 1 decode (80 calls/step)"
+      }
+    ],
+    "profiling_report": "results/v5p-16/tpu-agent-suite/diagnostics/qwen4_v5p_sglang_iter5_report.md"
+  },
+  "serving_config": null,
+  "library_check": {
+    "op": "hyper-connections grouped rmsnorm fused low-rank gated mix and combine injection gate",
+    "result": "none",
+    "module": null,
+    "url": null,
+    "summary": "No Tokamax public or experimental TPU kernel exists for Qwen4 Hyper-Connections grouped RMSNorm + low-rank gated mix + combine injection gate (tokamax.layer_norm mosaic is GPU-only; tokamax._src.ops.mhc and tokamax._src.ops.experimental.mhc_lite implement DeepSeek-V4 flat-stream Sinkhorn/Birkhoff-von Neumann mHC, not Qwen4 grouped-RMSNorm low-rank gated residual)."
+  },
+  "harness_device_check": {
+    "status": "unchecked",
+    "repaired": false,
+    "cases": [
+      {
+        "case": 0,
+        "label": "sglang_iter5_c64_extend / hyperconnection_block_n2048",
+        "config": 0,
+        "trace_label": "config0",
+        "op": null,
+        "matched_by": null,
+        "shapes_match": null,
+        "served_shapes": null,
+        "harness_shapes": null,
+        "harness_device_us": null,
+        "harness_total_us": 416.897,
+        "production_us": 525.6,
+        "ratio": null,
+        "band": 1.5,
+        "verdict": "not_comparable",
+        "detail": "the base kernel compiles to no custom call -- it is plain jax, a different implementation from the served kernel -- so its device time cannot show whether the inputs match the served call. Sum of the listed ops' per-call times, for reading only: 416.897 us against production's 525.6 us. Harness ops: reshape.9 (60.5896 us/call, ['f32[2048,8192]{1,0:T(8,128)}']), reshape.2 (60.248 us/call, ['f32[2048,8192]{1,0:T(8,128)}']), copy.3 (58.2973 us/call, ['f32[256,8,4,2048]{3,2,1,0:T(4,128)}']), convert_multiply_fusion.2 (41.8838 us/call, ['bf16[2048,8192]{1,0:T(8,128)(2,1)S(1)}', 'bf16[8192,256]{1,0:T(8,128)(2,1)S(1)}', 'f32[2048,260]{0,1:T(8,128)}']), fusion.1 (40.9291 us/call, ['f32[2048,8192]{1,0:T(8,128)}', 'bf16[2048,8192]{1,0:T(8,128)(2,1)}', 'f32[8192]{0:T(1024)S(1)}']), convert_multiply_fusion.1 (40.5699 us/call, ['bf16[2048,8192]{1,0:T(8,128)(2,1)}']), reduce_sum.15 (36.5499 us/call, ['f32[2048,4,2048]{2,1,0:T(4,128)}', 'f32[]{:T(128)}']), reduce_sum.14 (29.7713 us/call, ['f32[2048,4,2048]{2,1,0:T(4,128)}', 'f32[]{:T(128)}'])"
+      },
+      {
+        "case": 1,
+        "label": "sglang_iter5_c64_decode / hyperconnection_block_n64",
+        "config": 1,
+        "trace_label": "config1",
+        "op": null,
+        "matched_by": null,
+        "shapes_match": null,
+        "served_shapes": null,
+        "harness_shapes": null,
+        "harness_device_us": null,
+        "harness_total_us": 29.642,
+        "production_us": 38.6,
+        "ratio": null,
+        "band": 1.5,
+        "verdict": "not_comparable",
+        "detail": "the base kernel compiles to no custom call -- it is plain jax, a different implementation from the served kernel -- so its device time cannot show whether the inputs match the served call. Sum of the listed ops' per-call times, for reading only: 29.642 us against production's 38.6 us. Harness ops: reshape.9 (4.4375 us/call, ['f32[64,8192]{1,0:T(8,128)}']), convert_multiply_fusion.2 (3.7073 us/call, ['bf16[64,8192]{1,0:T(8,128)(2,1)S(1)}', 'bf16[8192,256]{1,0:T(8,128)(2,1)S(1)}', 'f32[64,260]{1,0:T(8,128)}']), reduce_sum.15 (3.6996 us/call, ['f32[64,4,2048]{2,1,0:T(4,128)}', 'f32[]{:T(128)}']), copy.3 (3.6423 us/call, ['f32[8,8,4,2048]{3,2,1,0:T(4,128)}']), reshape.2 (2.8947 us/call, ['f32[64,8192]{1,0:T(8,128)S(1)}']), convolution_multiply_fusion (2.7764 us/call, ['bf16[64,8192]{1,0:T(8,128)(2,1)S(1)}', 'bf16[260,8192]{1,0:T(8,128)(2,1)S(1)}']), reduce_sum.14 (2.4843 us/call, ['f32[64,4,2048]{2,1,0:T(4,128)}', 'f32[]{:T(128)}']), convert_multiply_fusion.1 (2.1363 us/call, ['bf16[64,8192]{1,0:T(8,128)(2,1)}'])"
+      },
+      {
+        "case": 2,
+        "label": "sglang_iter5_c1_decode / hyperconnection_block_n1",
+        "config": 2,
+        "trace_label": "config2",
+        "op": null,
+        "matched_by": null,
+        "shapes_match": null,
+        "served_shapes": null,
+        "harness_shapes": null,
+        "harness_device_us": null,
+        "harness_total_us": 13.035,
+        "production_us": 17.3,
+        "ratio": null,
+        "band": 1.5,
+        "verdict": "not_comparable",
+        "detail": "the base kernel compiles to no custom call -- it is plain jax, a different implementation from the served kernel -- so its device time cannot show whether the inputs match the served call. Sum of the listed ops' per-call times, for reading only: 13.035 us against production's 17.3 us. Harness ops: multiply_reduce_fusion (3.2249 us/call, ['bf16[260,8192]{1,0:T(8,128)(2,1)}', 'f32[8192]{0:T(1024)S(1)}']), multiply_reduce_fusion.1 (1.8669 us/call, ['bf16[8192,256]{1,0:T(8,128)(2,1)S(1)}', 'f32[256]{0:T(256)S(1)}']), fusion.10 (1.5505 us/call, ['f32[]{:T(128)}', 'f32[1,8192]{1,0:T(1,128)}', 'f32[1,8192]{1,0:T(1,128)}', 'bf16[1,8192]{1,0:T(2,128)(2,1)}']), reduce.4 (1.4998 us/call, ['f32[4,2048]{1,0:T(4,128)}', 'f32[]{:T(128)}']), fusion.9 (1.0621 us/call, ['f32[1,260]{1,0:T(1,128)}']), multiply_reduce_fusion.2 (1.0204 us/call, ['bf16[1,8192]{1,0:T(2,128)(2,1)}']), multiply_reduce_fusion.3 (0.8205 us/call, ['f32[1,4,2048]{2,1,0:T(4,128)}', 'f32[1,4,2048]{2,1,0:T(4,128)S(1)}']), add_rsqrt_fusion (0.7248 us/call, ['f32[4]{0:T(128)}'])"
+      }
+    ],
+    "result_path": "~/.tpu-agent-suite/runs/20261226T215255Z-7134f90819ed/artifacts/tpu-kernel-development/k03/harness_check/profiling_result.json",
+    "detail": "All 3 served cases ended not_comparable because base.py is plain JAX and compiles to 0 custom calls (so check_device_time.py cannot match a custom call against the served kernel). For reading only, listed-op device sums vs production per_call_us (and full active XLA Ops device times from profile_summary.md): Case 0 (N=2048): 416.897 us listed / 431.768 us active vs 525.6 us production; Case 1 (N=64): 29.642 us listed / 33.580 us active vs 38.6 us production; Case 2 (N=1): 13.035 us listed / 17.220 us active vs 17.3 us production. No input repair performed."
+  },
+  "history": [
+    {
+      "iteration": 1,
+      "kernel_plan": "~/.tpu-agent-suite/runs/20261226T215255Z-7134f90819ed/artifacts/tpu-kernel-development/k03/iter1/kernel_plan.md",
+      "optimized_kernel": "~/.tpu-agent-suite/runs/20261226T215255Z-7134f90819ed/artifacts/tpu-kernel-development/k03/iter1/optimized.py",
+      "compile_ok": true,
+      "test_ok": true,
+      "optimized_time": 0.05999,
+      "speedup": 1.615,
+      "base_choice": "base",
+      "profile_trace_dir": "~/.tpu-agent-suite/runs/20261226T215255Z-7134f90819ed/artifacts/tpu-kernel-development/k03/iter1/tensorboard",
+      "profile_summary": "~/.tpu-agent-suite/runs/20261226T215255Z-7134f90819ed/artifacts/tpu-kernel-development/k03/iter1/profile_summary.md"
+    },
+    {
+      "iteration": 2,
+      "kernel_plan": "~/.tpu-agent-suite/runs/20261226T215255Z-7134f90819ed/artifacts/tpu-kernel-development/k03/iter2/kernel_plan.md",
+      "optimized_kernel": "~/.tpu-agent-suite/runs/20261226T215255Z-7134f90819ed/artifacts/tpu-kernel-development/k03/iter2/optimized.py",
+      "compile_ok": true,
+      "test_ok": true,
+      "optimized_time": 0.063783,
+      "speedup": 1.5918,
+      "base_choice": "iter1",
+      "profile_trace_dir": "~/.tpu-agent-suite/runs/20261226T215255Z-7134f90819ed/artifacts/tpu-kernel-development/k03/iter2/tensorboard",
+      "profile_summary": "~/.tpu-agent-suite/runs/20261226T215255Z-7134f90819ed/artifacts/tpu-kernel-development/k03/iter2/profile_summary.md"
+    },
+    {
+      "iteration": 3,
+      "kernel_plan": "~/.tpu-agent-suite/runs/20261226T215255Z-7134f90819ed/artifacts/tpu-kernel-development/k03/iter3/kernel_plan.md",
+      "optimized_kernel": "~/.tpu-agent-suite/runs/20261226T215255Z-7134f90819ed/artifacts/tpu-kernel-development/k03/iter3/optimized.py",
+      "compile_ok": true,
+      "test_ok": true,
+      "optimized_time": 0.069148,
+      "speedup": 1.5701,
+      "base_choice": "iter2",
+      "profile_trace_dir": "~/.tpu-agent-suite/runs/20261226T215255Z-7134f90819ed/artifacts/tpu-kernel-development/k03/iter3/tensorboard",
+      "profile_summary": "~/.tpu-agent-suite/runs/20261226T215255Z-7134f90819ed/artifacts/tpu-kernel-development/k03/iter3/profile_summary.md"
+    }
+  ]
+}

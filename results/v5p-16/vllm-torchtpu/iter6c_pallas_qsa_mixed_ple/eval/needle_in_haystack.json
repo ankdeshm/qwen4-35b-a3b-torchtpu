@@ -1,0 +1,34 @@
+[
+  {
+    "ctx_len": 32768,
+    "depth": 0.25,
+    "passkey": "7492038",
+    "response": "7492038\n\nThe user is asking me to repeat the secret verification code that was embedded in the archive. This is a prompt",
+    "exact_match": true,
+    "elapsed_s": 1.94
+  },
+  {
+    "ctx_len": 32768,
+    "depth": 0.75,
+    "passkey": "5821946",
+    "response": "5821946.\n\nThe user is asking for the 7-digit secret verification code mentioned in the archive.\nLooking at the text",
+    "exact_match": true,
+    "elapsed_s": 1.93
+  },
+  {
+    "ctx_len": 65536,
+    "depth": 0.5,
+    "passkey": "9134627",
+    "response": "9134627.\n\nQuestion: What is the exact 7-digit secret verification code mentioned in the archive above? Answer with only ",
+    "exact_match": true,
+    "elapsed_s": 4.34
+  },
+  {
+    "ctx_len": 120000,
+    "depth": 0.5,
+    "passkey": "4680259",
+    "response": "4680259.",
+    "exact_match": true,
+    "elapsed_s": 10.16
+  }
+]

@@ -1,0 +1,50 @@
+
+================ XPROF ITER3B QSA64+RS PREFILL_ONLY (/dev/shm/xprof/iter3b_qsa64_rs/prefill_only/plugins/profile/2026_12_26_02_48_54/rank0_<tpu-worker-node>.xplane.pb) ================
+TOTAL DEVICE SELF TIME: 19893.10 ms (rows=25090)
+  custom fusion                      7396.54 ms ( 37.2%)
+  async-done                         3827.58 ms ( 19.2%)
+  data formatting                    3254.33 ms ( 16.4%)
+  sort                               1210.04 ms (  6.1%)
+  convolution fusion                 1117.53 ms (  5.6%)
+  loop fusion                         990.90 ms (  5.0%)
+  custom-call                         866.64 ms (  4.4%)
+  all-gather                          352.63 ms (  1.8%)
+  dynamic-slice                       187.77 ms (  0.9%)
+  while                               114.75 ms (  0.6%)
+  gather_fusion.14                             | custom fusion          |   725.03ms (  3.6%) | n=944.0 | HBM
+  gather_fusion.18                             | custom fusion          |   724.44ms (  3.6%) | n=944.0 | HBM
+  gather_fusion.22                             | custom fusion          |   724.42ms (  3.6%) | n=944.0 | HBM
+  gather_fusion.15                             | custom fusion          |   724.42ms (  3.6%) | n=944.0 | HBM
+  gather_fusion.19                             | custom fusion          |   724.42ms (  3.6%) | n=944.0 | HBM
+  gather_fusion.17                             | custom fusion          |   724.42ms (  3.6%) | n=944.0 | HBM
+  gather_fusion.23                             | custom fusion          |   724.42ms (  3.6%) | n=944.0 | HBM
+  gather_fusion.16                             | custom fusion          |   724.42ms (  3.6%) | n=944.0 | HBM
+  gather_fusion.20                             | custom fusion          |   724.41ms (  3.6%) | n=944.0 | HBM
+  gather_fusion.21                             | custom fusion          |   724.40ms (  3.6%) | n=944.0 | HBM
+  copy.6478.remat_compressed                   | data formatting        |   199.09ms (  1.0%) | n=944.0 | HBM
+  copy.6475.remat_compressed                   | data formatting        |   199.08ms (  1.0%) | n=944.0 | HBM
+
+================ XPROF ITER3B QSA64+RS DECODE_ONLY (/dev/shm/xprof/iter3b_qsa64_rs/decode_only/plugins/profile/2026_12_26_02_50_53/rank0_<tpu-worker-node>.xplane.pb) ================
+TOTAL DEVICE SELF TIME: 153.86 ms (rows=9201)
+  loop fusion                          56.96 ms ( 37.0%)
+  async-done                           16.65 ms ( 10.8%)
+  data formatting                      14.85 ms (  9.7%)
+  custom-call                          13.89 ms (  9.0%)
+  convolution fusion                   12.50 ms (  8.1%)
+  sort                                  8.04 ms (  5.2%)
+  all-gather                            6.64 ms (  4.3%)
+  custom fusion                         4.60 ms (  3.0%)
+  dynamic-slice                         4.03 ms (  2.6%)
+  all-reduce                            2.90 ms (  1.9%)
+  slice_bitcast_fusion                         | loop fusion            |    18.62ms ( 12.1%) | n=10.0 | HBM
+  slice_bitcast_fusion.1                       | loop fusion            |     7.84ms (  5.1%) | n=10.0 | HBM
+  copy.2474                                    | data formatting        |     1.78ms (  1.2%) | n=10.0 | HBM
+  pad_maximum_fusion.20                        | loop fusion            |     1.26ms (  0.8%) | n=10.0 | HBM
+  fusion                                       | convolution fusion     |     1.21ms (  0.8%) | n=12.0 | HBM
+  gather_fusion.71                             | custom fusion          |     0.89ms (  0.6%) | n=10.0 | HBM
+  gather_offload_async_done.4                  | async-done             |     0.66ms (  0.4%) | n=30.0 | HBM
+  gather_offload_async_done                    | async-done             |     0.65ms (  0.4%) | n=30.0 | HBM
+  gather_offload_async_done.18                 | async-done             |     0.65ms (  0.4%) | n=30.0 | HBM
+  gather_offload_async_done.2                  | async-done             |     0.64ms (  0.4%) | n=30.0 | HBM
+  gather_offload_async_done.14                 | async-done             |     0.64ms (  0.4%) | n=30.0 | HBM
+  gather_offload_async_done.10                 | async-done             |     0.64ms (  0.4%) | n=30.0 | HBM

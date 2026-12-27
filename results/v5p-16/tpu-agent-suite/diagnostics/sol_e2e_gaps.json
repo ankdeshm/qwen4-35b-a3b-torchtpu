@@ -1,0 +1,901 @@
+{
+ "schema_version": "2.1",
+ "sharding": "TP4xDP1\u00b7EP1xETP4",
+ "hlo_check": {
+  "prefill_ok": true,
+  "decode_ok": false
+ },
+ "coverage_pct": 3.84,
+ "device_coverage": {
+  "profiled_devices": 8,
+  "expected_devices": 4
+ },
+ "step_mix": {
+  "analytical_f_mix": 0.2466,
+  "effective_f_mix": 0.2466,
+  "f_mix_source": "analytical",
+  "t_mix_sol_ms": 87.55,
+  "t_dec_sol_ms": 5.64,
+  "t_avg_sol_ms": 25.84,
+  "t_mix_measured_ms": 2462.11,
+  "t_dec_measured_ms": 14.38,
+  "t_avg_measured_ms": 618.05,
+  "predicted_e2e_tps": 25.4,
+  "empirical_mixed": null
+ },
+ "ceilings": {
+  "current_config_sol_tps": 607.2,
+  "target_sol_tps": 1437.9,
+  "achieved_pct_current_sol": 4.2,
+  "achieved_pct_target_sol": 1.8
+ },
+ "stopping_signal": {
+  "top_gap_pct": 0.83,
+  "below_2pct_floor": false,
+  "top_decode_gap_key": "shared_down",
+  "top_decode_gap_pct": 0.02,
+  "top_actionable_gap_key": "moe_gate_up",
+  "top_actionable_gap_pct": 0.83,
+  "recommended_route": "kernel",
+  "continue_recommended": true,
+  "low_coverage_guard": true,
+  "moe_decode_routing_scale": null,
+  "sol_violation_count": 44,
+  "coverage_pct": 3.84,
+  "unmodeled_upper_bound_pct": 96.16
+ },
+ "e2e_biggest_gaps": [
+  {
+   "rank": 1,
+   "key": "moe_gate_up",
+   "label": "MoE gate+up GMM (256 exp/dev, 2048 -> 2 x 128)",
+   "kind": "row",
+   "weight_rule": "shared",
+   "pf_gap_ms": 20.919,
+   "dec_gap_ms": 0.0,
+   "pf_measured_ms": 29.818,
+   "dec_measured_ms": 0.348,
+   "e2e_delta_ms": 5.159,
+   "e2e_delta_pct": 0.83,
+   "lever_hint": "gmm_v2_tuning_or_ep",
+   "sub_ops": [
+    {
+     "label": "jit(routing_moe)",
+     "phase": "prefill",
+     "raw_ms": 29.818,
+     "e2e_weighted_ms": 7.354
+    },
+    {
+     "label": "jit(routing_moe)",
+     "phase": "decode",
+     "raw_ms": 0.348,
+     "e2e_weighted_ms": 0.262
+    }
+   ],
+   "route": "kernel"
+  },
+  {
+   "rank": 2,
+   "key": "attn_prefill",
+   "label": "Prefill paged attention (4 Q / 1 KV, d=256, eff. KV 16384)",
+   "kind": "row",
+   "weight_rule": "prefill_only",
+   "pf_gap_ms": 16.921,
+   "dec_gap_ms": 0.0,
+   "pf_measured_ms": 29.529,
+   "dec_measured_ms": 0.0,
+   "e2e_delta_ms": 4.173,
+   "e2e_delta_pct": 0.68,
+   "lever_hint": "pallas_kernel",
+   "sub_ops": [
+    {
+     "label": "RPAm-p_544-bq_256_128-bkv_1088_544",
+     "phase": "prefill",
+     "raw_ms": 29.529,
+     "e2e_weighted_ms": 7.283
+    }
+   ],
+   "route": "kernel"
+  },
+  {
+   "rank": 3,
+   "key": "gdn_prefill",
+   "label": "Prefill conv1d + chunked delta rule (C=64, 8 heads)",
+   "kind": "row",
+   "weight_rule": "prefill_only",
+   "pf_gap_ms": 14.618,
+   "dec_gap_ms": 0.0,
+   "pf_measured_ms": 15.403,
+   "dec_measured_ms": 0.0,
+   "e2e_delta_ms": 3.605,
+   "e2e_delta_pct": 0.58,
+   "lever_hint": "pallas_kernel",
+   "sub_ops": [
+    {
+     "label": "fused_conv1d_gdn_per_seq_b1_c64",
+     "phase": "prefill",
+     "raw_ms": 15.403,
+     "e2e_weighted_ms": 3.799
+    }
+   ],
+   "route": "kernel"
+  },
+  {
+   "rank": 4,
+   "key": "gdn_in_proj",
+   "label": "in_proj qkvz GEMM (2048 -> 3072)",
+   "kind": "row",
+   "weight_rule": "shared",
+   "pf_gap_ms": 3.594,
+   "dec_gap_ms": 0.0,
+   "pf_measured_ms": 10.686,
+   "dec_measured_ms": 0.102,
+   "e2e_delta_ms": 0.886,
+   "e2e_delta_pct": 0.14,
+   "lever_hint": "gemm_or_kernel",
+   "sub_ops": [
+    {
+     "label": "GEMM 2048x3072",
+     "phase": "prefill",
+     "raw_ms": 10.686,
+     "e2e_weighted_ms": 2.635
+    },
+    {
+     "label": "GEMM 2048x3072",
+     "phase": "decode",
+     "raw_ms": 0.102,
+     "e2e_weighted_ms": 0.077
+    }
+   ],
+   "route": null
+  },
+  {
+   "rank": 5,
+   "key": "attn_o_proj",
+   "label": "O GEMM (1024 -> 2048)",
+   "kind": "row",
+   "weight_rule": "shared",
+   "pf_gap_ms": 2.416,
+   "dec_gap_ms": 0.039,
+   "pf_measured_ms": 3.204,
+   "dec_measured_ms": 0.057,
+   "e2e_delta_ms": 0.626,
+   "e2e_delta_pct": 0.1,
+   "lever_hint": "gemm_or_kernel",
+   "sub_ops": [
+    {
+     "label": "GEMM 1024x2048",
+     "phase": "prefill",
+     "raw_ms": 3.204,
+     "e2e_weighted_ms": 0.79
+    },
+    {
+     "label": "GEMM 1024x2048",
+     "phase": "decode",
+     "raw_ms": 0.057,
+     "e2e_weighted_ms": 0.043
+    }
+   ],
+   "route": null
+  },
+  {
+   "rank": 6,
+   "key": "gdn_in_proj_ba",
+   "label": "in_proj ba GEMM (2048 -> 16)",
+   "kind": "row",
+   "weight_rule": "shared",
+   "pf_gap_ms": 0.479,
+   "dec_gap_ms": 0.038,
+   "pf_measured_ms": 0.888,
+   "dec_measured_ms": 0.04,
+   "e2e_delta_ms": 0.147,
+   "e2e_delta_pct": 0.02,
+   "lever_hint": "gemm_or_kernel",
+   "sub_ops": [
+    {
+     "label": "GEMM 2048x16",
+     "phase": "prefill",
+     "raw_ms": 0.888,
+     "e2e_weighted_ms": 0.219
+    },
+    {
+     "label": "GEMM 2048x16",
+     "phase": "decode",
+     "raw_ms": 0.04,
+     "e2e_weighted_ms": 0.03
+    }
+   ],
+   "route": null
+  },
+  {
+   "rank": 7,
+   "key": "shared_down",
+   "label": "Shared expert down (128 -> 2048)",
+   "kind": "row",
+   "weight_rule": "shared",
+   "pf_gap_ms": 0.284,
+   "dec_gap_ms": 0.062,
+   "pf_measured_ms": 0.865,
+   "dec_measured_ms": 0.071,
+   "e2e_delta_ms": 0.117,
+   "e2e_delta_pct": 0.02,
+   "lever_hint": "gemm_or_kernel",
+   "sub_ops": [
+    {
+     "label": "GEMM 128x2048",
+     "phase": "prefill",
+     "raw_ms": 0.865,
+     "e2e_weighted_ms": 0.213
+    },
+    {
+     "label": "GEMM 128x2048",
+     "phase": "decode",
+     "raw_ms": 0.071,
+     "e2e_weighted_ms": 0.054
+    }
+   ],
+   "route": null
+  },
+  {
+   "rank": 8,
+   "key": "shared_gate_up",
+   "label": "Shared expert gate+up (2048 -> 2 x 128)",
+   "kind": "row",
+   "weight_rule": "shared",
+   "pf_gap_ms": 0.328,
+   "dec_gap_ms": 0.021,
+   "pf_measured_ms": 1.116,
+   "dec_measured_ms": 0.039,
+   "e2e_delta_ms": 0.097,
+   "e2e_delta_pct": 0.02,
+   "lever_hint": "gemm_or_kernel",
+   "sub_ops": [
+    {
+     "label": "GEMM 2048x256",
+     "phase": "prefill",
+     "raw_ms": 1.116,
+     "e2e_weighted_ms": 0.275
+    },
+    {
+     "label": "GEMM 2048x256",
+     "phase": "decode",
+     "raw_ms": 0.039,
+     "e2e_weighted_ms": 0.029
+    }
+   ],
+   "route": null
+  },
+  {
+   "rank": 9,
+   "key": "emb",
+   "label": "Token embedding lookup (vocab-TP=4)",
+   "kind": "row",
+   "weight_rule": "shared",
+   "pf_gap_ms": 0.0,
+   "dec_gap_ms": 0.061,
+   "pf_measured_ms": 0.007,
+   "dec_measured_ms": 0.061,
+   "e2e_delta_ms": 0.046,
+   "e2e_delta_pct": 0.01,
+   "lever_hint": "gemm_or_kernel",
+   "sub_ops": [
+    {
+     "label": "custom fusion: embedding @ple.py:199",
+     "phase": "decode",
+     "raw_ms": 0.056,
+     "e2e_weighted_ms": 0.042
+    },
+    {
+     "label": "custom fusion: embedding @vocab_parallel_embedding.py:92",
+     "phase": "decode",
+     "raw_ms": 0.002,
+     "e2e_weighted_ms": 0.002
+    },
+    {
+     "label": "loop fusion: embedding @ple.py:199",
+     "phase": "decode",
+     "raw_ms": 0.002,
+     "e2e_weighted_ms": 0.002
+    }
+   ],
+   "route": null
+  },
+  {
+   "rank": 10,
+   "key": "gdn_decode",
+   "label": "Mixed decode conv1d + delta rule (0 seqs; state r+w)",
+   "kind": "row",
+   "weight_rule": "shared",
+   "pf_gap_ms": 0.046,
+   "dec_gap_ms": 0.0,
+   "pf_measured_ms": 0.046,
+   "dec_measured_ms": 0.0,
+   "e2e_delta_ms": 0.011,
+   "e2e_delta_pct": 0.0,
+   "lever_hint": "gemm_or_kernel",
+   "sub_ops": [
+    {
+     "label": "fused_conv1d_gdn_batched_b4_c1",
+     "phase": "prefill",
+     "raw_ms": 0.046,
+     "e2e_weighted_ms": 0.011
+    }
+   ],
+   "route": null
+  },
+  {
+   "rank": 11,
+   "key": "sample_argmax",
+   "label": "Greedy argmax over vocabulary (248320)",
+   "kind": "row",
+   "weight_rule": "shared",
+   "pf_gap_ms": 0.011,
+   "dec_gap_ms": 0.009,
+   "pf_measured_ms": 0.012,
+   "dec_measured_ms": 0.012,
+   "e2e_delta_ms": 0.009,
+   "e2e_delta_pct": 0.0,
+   "lever_hint": "gemm_or_kernel",
+   "sub_ops": [
+    {
+     "label": "loop fusion: argmax @tpu_runner.py:10972",
+     "phase": "decode",
+     "raw_ms": 0.011,
+     "e2e_weighted_ms": 0.008
+    },
+    {
+     "label": "loop fusion: argmax @tpu_runner.py:10972",
+     "phase": "prefill",
+     "raw_ms": 0.011,
+     "e2e_weighted_ms": 0.003
+    },
+    {
+     "label": "argmax",
+     "phase": "decode",
+     "raw_ms": 0.001,
+     "e2e_weighted_ms": 0.001
+    }
+   ],
+   "route": null
+  },
+  {
+   "rank": 12,
+   "key": "attn_decode",
+   "label": "Mixed decode attention (0 seqs @ KV 32768)",
+   "kind": "row",
+   "weight_rule": "shared",
+   "pf_gap_ms": 0.019,
+   "dec_gap_ms": 0.0,
+   "pf_measured_ms": 0.019,
+   "dec_measured_ms": 0.0,
+   "e2e_delta_ms": 0.005,
+   "e2e_delta_pct": 0.0,
+   "lever_hint": "gemm_or_kernel",
+   "sub_ops": [
+    {
+     "label": "RPAd-p_544-bq_1_1-bkv_16864_16864",
+     "phase": "prefill",
+     "raw_ms": 0.019,
+     "e2e_weighted_ms": 0.005
+    }
+   ],
+   "route": null
+  }
+ ],
+ "unmodeled_upper_bound": [
+  {
+   "rank": 1,
+   "key": "ovh_unmodeled",
+   "label": "Model work the roofline does not model",
+   "kind": "overhead",
+   "weight_rule": "shared",
+   "pf_gap_ms": 2271.799,
+   "dec_gap_ms": 10.745,
+   "pf_measured_ms": 2271.799,
+   "dec_measured_ms": 10.745,
+   "e2e_delta_ms": 568.38,
+   "e2e_delta_pct": 91.96,
+   "lever_hint": "unmodeled_overhead",
+   "sub_ops": [
+    {
+     "label": "conditional: conditional.157 @qsa.py:91",
+     "phase": "prefill",
+     "raw_ms": 232.472,
+     "e2e_weighted_ms": 57.334
+    },
+    {
+     "label": "conditional: conditional.154 @qsa.py:91",
+     "phase": "prefill",
+     "raw_ms": 232.435,
+     "e2e_weighted_ms": 57.325
+    },
+    {
+     "label": "conditional: conditional.158 @qsa.py:91",
+     "phase": "prefill",
+     "raw_ms": 232.425,
+     "e2e_weighted_ms": 57.322
+    }
+   ],
+   "route": null
+  },
+  {
+   "rank": 2,
+   "key": "ovh_runtime",
+   "label": "Memory copies & loop control",
+   "kind": "overhead",
+   "weight_rule": "shared",
+   "pf_gap_ms": 66.037,
+   "dec_gap_ms": 1.725,
+   "pf_measured_ms": 66.037,
+   "dec_measured_ms": 1.725,
+   "e2e_delta_ms": 17.586,
+   "e2e_delta_pct": 2.85,
+   "lever_hint": "mixed_layout_or_flag",
+   "sub_ops": [
+    {
+     "label": "async-done: embedding bf16[131072,128]",
+     "phase": "prefill",
+     "raw_ms": 23.021,
+     "e2e_weighted_ms": 5.678
+    },
+    {
+     "label": "loop fusion: to_copy bf16[8192,8192]",
+     "phase": "prefill",
+     "raw_ms": 15.807,
+     "e2e_weighted_ms": 3.898
+    },
+    {
+     "label": "jit(routing_moe)",
+     "phase": "prefill",
+     "raw_ms": 9.625,
+     "e2e_weighted_ms": 2.374
+    }
+   ],
+   "route": null
+  },
+  {
+   "rank": 3,
+   "key": "ovh_impl_coll",
+   "label": "Extra collectives the compiler added",
+   "kind": "overhead",
+   "weight_rule": "shared",
+   "pf_gap_ms": 32.01,
+   "dec_gap_ms": 0.574,
+   "pf_measured_ms": 32.01,
+   "dec_measured_ms": 0.574,
+   "e2e_delta_ms": 8.327,
+   "e2e_delta_pct": 1.35,
+   "lever_hint": "unmodeled_overhead",
+   "sub_ops": [
+    {
+     "label": "all-reduce bf16[8192,2048]",
+     "phase": "prefill",
+     "raw_ms": 32.01,
+     "e2e_weighted_ms": 7.895
+    },
+    {
+     "label": "all-reduce bf16[16,2048]",
+     "phase": "decode",
+     "raw_ms": 0.574,
+     "e2e_weighted_ms": 0.433
+    }
+   ],
+   "route": null
+  },
+  {
+   "rank": 4,
+   "key": "ovh_attn_misc",
+   "label": "Small helper kernels: attention (casts, masks)",
+   "kind": "overhead",
+   "weight_rule": "shared",
+   "pf_gap_ms": 0.09,
+   "dec_gap_ms": 0.023,
+   "pf_measured_ms": 0.09,
+   "dec_measured_ms": 0.023,
+   "e2e_delta_ms": 0.04,
+   "e2e_delta_pct": 0.01,
+   "lever_hint": "mixed_layout_or_flag",
+   "sub_ops": [
+    {
+     "label": "loop fusion: fused_conv1d_gdn_per_seq_b1_c64 @wrapper.py:780",
+     "phase": "prefill",
+     "raw_ms": 0.069,
+     "e2e_weighted_ms": 0.017
+    },
+    {
+     "label": "attention_metadata_L301C0__gather_prefill_ckpt_ids_where: custom fusion: gather @attention_metadata.py:298",
+     "phase": "decode",
+     "raw_ms": 0.004,
+     "e2e_weighted_ms": 0.003
+    },
+    {
+     "label": "attention_metadata_L301C0__gather_prefill_ckpt_ids_where: custom fusion: gather @attention_metadata.py:293",
+     "phase": "decode",
+     "raw_ms": 0.003,
+     "e2e_weighted_ms": 0.002
+    }
+   ],
+   "route": null
+  }
+ ],
+ "negative_gaps": [
+  {
+   "key": "moe_out_comm",
+   "label": "MoE (+ shared) output all-reduce (TP=4)",
+   "phase": "prefill",
+   "measured_ms": 0.0,
+   "roofline_ms": 11.385,
+   "delta_ms": -11.385
+  },
+  {
+   "key": "moe_permute",
+   "label": "MoE token permute/gather (local rows)",
+   "phase": "prefill",
+   "measured_ms": 0.0,
+   "roofline_ms": 8.63,
+   "delta_ms": -8.63
+  },
+  {
+   "key": "gdn_out_comm",
+   "label": "GDN output all-reduce (TP=4)",
+   "phase": "prefill",
+   "measured_ms": 0.0,
+   "roofline_ms": 8.539,
+   "delta_ms": -8.539
+  },
+  {
+   "key": "moe_down",
+   "label": "MoE down GMM (256 exp/dev, 128 -> 2048)",
+   "phase": "prefill",
+   "measured_ms": 0.0,
+   "roofline_ms": 6.742,
+   "delta_ms": -6.742
+  },
+  {
+   "key": "moe_combine",
+   "label": "MoE unpermute + weighted top-8 combine",
+   "phase": "prefill",
+   "measured_ms": 0.0,
+   "roofline_ms": 4.854,
+   "delta_ms": -4.854
+  },
+  {
+   "key": "attn_out_comm",
+   "label": "Attention output all-reduce (TP=4)",
+   "phase": "prefill",
+   "measured_ms": 0.0,
+   "roofline_ms": 2.846,
+   "delta_ms": -2.846
+  },
+  {
+   "key": "gdn_out_proj",
+   "label": "out_proj GEMM (1024 -> 2048)",
+   "phase": "prefill",
+   "measured_ms": 0.0,
+   "roofline_ms": 2.364,
+   "delta_ms": -2.364
+  },
+  {
+   "key": "mlp_in_norm",
+   "label": "Post-attention RMSNorm (fused residual add)",
+   "phase": "prefill",
+   "measured_ms": 0.0,
+   "roofline_ms": 2.157,
+   "delta_ms": -2.157
+  },
+  {
+   "key": "attn_core",
+   "label": "Paged attention (4 Q / 1 KV, d=256, KV 32896)",
+   "phase": "decode",
+   "measured_ms": 0.251,
+   "roofline_ms": 2.166,
+   "delta_ms": -1.916
+  },
+  {
+   "key": "gdn_in_norm",
+   "label": "Input RMSNorm (fused residual add)",
+   "phase": "prefill",
+   "measured_ms": 0.0,
+   "roofline_ms": 1.618,
+   "delta_ms": -1.618
+  },
+  {
+   "key": "moe_gate_up",
+   "label": "MoE gate+up GMM (256 exp/dev, 2048 -> 2 x 128)",
+   "phase": "decode",
+   "measured_ms": 0.348,
+   "roofline_ms": 1.702,
+   "delta_ms": -1.354
+  },
+  {
+   "key": "attn_qkv_proj",
+   "label": "QKV GEMM (2048 -> 1536)",
+   "phase": "prefill",
+   "measured_ms": 0.0,
+   "roofline_ms": 1.182,
+   "delta_ms": -1.182
+  },
+  {
+   "key": "moe_down",
+   "label": "MoE down GMM (256 exp/dev, 128 -> 2048)",
+   "phase": "decode",
+   "measured_ms": 0.0,
+   "roofline_ms": 0.856,
+   "delta_ms": -0.856
+  },
+  {
+   "key": "moe_router",
+   "label": "MoE router GEMM (2048 -> 256)",
+   "phase": "prefill",
+   "measured_ms": 0.0,
+   "roofline_ms": 0.788,
+   "delta_ms": -0.788
+  },
+  {
+   "key": "gdn_out_norm",
+   "label": "Gated RMSNorm (norm(o) x SiLU(z))",
+   "phase": "prefill",
+   "measured_ms": 0.0,
+   "roofline_ms": 0.607,
+   "delta_ms": -0.607
+  },
+  {
+   "key": "attn_in_norm",
+   "label": "Input RMSNorm (fused residual add)",
+   "phase": "prefill",
+   "measured_ms": 0.0,
+   "roofline_ms": 0.539,
+   "delta_ms": -0.539
+  },
+  {
+   "key": "emb_comm",
+   "label": "Embedding all-reduce (vocab-TP=4)",
+   "phase": "prefill",
+   "measured_ms": 0.0,
+   "roofline_ms": 0.285,
+   "delta_ms": -0.285
+  },
+  {
+   "key": "attn_qk_norm_rope",
+   "label": "Q/K RMSNorm + RoPE (64 of 256)",
+   "phase": "prefill",
+   "measured_ms": 0.007,
+   "roofline_ms": 0.206,
+   "delta_ms": -0.199
+  },
+  {
+   "key": "moe_router_topk",
+   "label": "MoE softmax/sigmoid + top-8 routing",
+   "phase": "prefill",
+   "measured_ms": 0.0,
+   "roofline_ms": 0.195,
+   "delta_ms": -0.195
+  },
+  {
+   "key": "moe_out_comm",
+   "label": "MoE (+ shared) output all-reduce (TP=4)",
+   "phase": "decode",
+   "measured_ms": 0.0,
+   "roofline_ms": 0.158,
+   "delta_ms": -0.158
+  },
+  {
+   "key": "gdn_out_comm",
+   "label": "GDN output all-reduce (TP=4)",
+   "phase": "decode",
+   "measured_ms": 0.0,
+   "roofline_ms": 0.119,
+   "delta_ms": -0.119
+  },
+  {
+   "key": "shared_act",
+   "label": "Shared expert activation",
+   "phase": "prefill",
+   "measured_ms": 0.0,
+   "roofline_ms": 0.101,
+   "delta_ms": -0.101
+  },
+  {
+   "key": "final_norm",
+   "label": "Final RMSNorm (fused residual add)",
+   "phase": "prefill",
+   "measured_ms": 0.0,
+   "roofline_ms": 0.054,
+   "delta_ms": -0.054
+  },
+  {
+   "key": "gdn_in_proj",
+   "label": "in_proj qkvz GEMM (2048 -> 3072)",
+   "phase": "decode",
+   "measured_ms": 0.102,
+   "roofline_ms": 0.154,
+   "delta_ms": -0.052
+  },
+  {
+   "key": "gdn_out_proj",
+   "label": "out_proj GEMM (1024 -> 2048)",
+   "phase": "decode",
+   "measured_ms": 0.0,
+   "roofline_ms": 0.052,
+   "delta_ms": -0.052
+  },
+  {
+   "key": "attn_out_comm",
+   "label": "Attention output all-reduce (TP=4)",
+   "phase": "decode",
+   "measured_ms": 0.0,
+   "roofline_ms": 0.04,
+   "delta_ms": -0.04
+  },
+  {
+   "key": "attn_kv_write",
+   "label": "KV-cache write",
+   "phase": "prefill",
+   "measured_ms": 0.0,
+   "roofline_ms": 0.034,
+   "delta_ms": -0.034
+  },
+  {
+   "key": "attn_qkv_proj",
+   "label": "QKV GEMM (2048 -> 1536)",
+   "phase": "decode",
+   "measured_ms": 0.0,
+   "roofline_ms": 0.026,
+   "delta_ms": -0.026
+  },
+  {
+   "key": "emb",
+   "label": "Token embedding lookup (vocab-TP=4)",
+   "phase": "prefill",
+   "measured_ms": 0.007,
+   "roofline_ms": 0.027,
+   "delta_ms": -0.02
+  },
+  {
+   "key": "gdn_recurrence",
+   "label": "Causal conv1d + gated delta rule (8 heads; state read + write)",
+   "phase": "decode",
+   "measured_ms": 0.189,
+   "roofline_ms": 0.208,
+   "delta_ms": -0.019
+  },
+  {
+   "key": "moe_router",
+   "label": "MoE router GEMM (2048 -> 256)",
+   "phase": "decode",
+   "measured_ms": 0.0,
+   "roofline_ms": 0.018,
+   "delta_ms": -0.018
+  },
+  {
+   "key": "moe_permute",
+   "label": "MoE token permute/gather (local rows)",
+   "phase": "decode",
+   "measured_ms": 0.0,
+   "roofline_ms": 0.017,
+   "delta_ms": -0.017
+  },
+  {
+   "key": "moe_combine",
+   "label": "MoE unpermute + weighted top-8 combine",
+   "phase": "decode",
+   "measured_ms": 0.0,
+   "roofline_ms": 0.009,
+   "delta_ms": -0.009
+  },
+  {
+   "key": "mlp_in_norm",
+   "label": "Post-attention RMSNorm (fused residual add)",
+   "phase": "decode",
+   "measured_ms": 0.0,
+   "roofline_ms": 0.004,
+   "delta_ms": -0.004
+  },
+  {
+   "key": "emb_comm",
+   "label": "Embedding all-reduce (vocab-TP=4)",
+   "phase": "decode",
+   "measured_ms": 0.0,
+   "roofline_ms": 0.004,
+   "delta_ms": -0.004
+  },
+  {
+   "key": "gdn_in_norm",
+   "label": "Input RMSNorm (fused residual add)",
+   "phase": "decode",
+   "measured_ms": 0.0,
+   "roofline_ms": 0.003,
+   "delta_ms": -0.003
+  },
+  {
+   "key": "logits_comm",
+   "label": "Logits all-gather (vocab-TP=4)",
+   "phase": "decode",
+   "measured_ms": 0.035,
+   "roofline_ms": 0.038,
+   "delta_ms": -0.003
+  },
+  {
+   "key": "unembed",
+   "label": "LM head GEMM (2048 -> 248320 / 4)",
+   "phase": "decode",
+   "measured_ms": 0.101,
+   "roofline_ms": 0.103,
+   "delta_ms": -0.002
+  },
+  {
+   "key": "unembed",
+   "label": "LM head GEMM (2048 -> 248320 / 4)",
+   "phase": "prefill",
+   "measured_ms": 0.101,
+   "roofline_ms": 0.103,
+   "delta_ms": -0.002
+  },
+  {
+   "key": "gdn_out_norm",
+   "label": "Gated RMSNorm (norm(o) x SiLU(z))",
+   "phase": "decode",
+   "measured_ms": 0.0,
+   "roofline_ms": 0.001,
+   "delta_ms": -0.001
+  },
+  {
+   "key": "attn_in_norm",
+   "label": "Input RMSNorm (fused residual add)",
+   "phase": "decode",
+   "measured_ms": 0.0,
+   "roofline_ms": 0.001,
+   "delta_ms": -0.001
+  },
+  {
+   "key": "moe_router_topk",
+   "label": "MoE softmax/sigmoid + top-8 routing",
+   "phase": "decode",
+   "measured_ms": 0.0,
+   "roofline_ms": 0.0,
+   "delta_ms": -0.0
+  },
+  {
+   "key": "shared_act",
+   "label": "Shared expert activation",
+   "phase": "decode",
+   "measured_ms": 0.0,
+   "roofline_ms": 0.0,
+   "delta_ms": -0.0
+  },
+  {
+   "key": "final_norm",
+   "label": "Final RMSNorm (fused residual add)",
+   "phase": "decode",
+   "measured_ms": 0.0,
+   "roofline_ms": 0.0,
+   "delta_ms": -0.0
+  }
+ ],
+ "warnings": [
+  "[prefill] HLO DAG backbone did not match expected layer GEMMs for main program; using explicit telemetry only",
+  "[prefill] 6 of 24 step windows have a large idle gap (up to 178.1 ms vs median 0.15 ms), inflating mean idle time (excluded from measured model step)",
+  "[prefill] attn_kv_write: no separate KV-cache write op; the ragged paged attention kernel writes new K/V (counted in attn_prefill)",
+  "[prefill] unmodeled op: conditional: conditional.157 @qsa.py:91 [post-HLO conditional.157] (232.4723 ms/step, 1.0 calls/step)",
+  "[prefill] unmodeled op: conditional: conditional.154 @qsa.py:91 [post-HLO conditional.154] (232.4349 ms/step, 1.0 calls/step)",
+  "[prefill] unmodeled op: conditional: conditional.158 @qsa.py:91 [post-HLO conditional.158] (232.4253 ms/step, 1.0 calls/step)",
+  "[prefill] unmodeled op: conditional: conditional.156 @qsa.py:91 [post-HLO conditional.156] (232.3918 ms/step, 1.0 calls/step)",
+  "[prefill] unmodeled op: conditional: conditional.153 @qsa.py:91 [post-HLO conditional.153] (232.3725 ms/step, 1.0 calls/step)",
+  "[prefill] unmodeled op: conditional: conditional.155 @qsa.py:91 [post-HLO conditional.155] (232.3150 ms/step, 1.0 calls/step)",
+  "[prefill] unmodeled op: conditional: conditional.159 @qsa.py:91 [post-HLO conditional.159] (194.6915 ms/step, 1.0 calls/step)",
+  "[prefill] unmodeled op: conditional: conditional.152 @qsa.py:91 [post-HLO conditional.152] (193.5645 ms/step, 1.0 calls/step)",
+  "[decode] HLO DAG backbone did not match expected layer GEMMs for main program; using explicit telemetry only",
+  "[decode] 6 of 38 step windows have a large idle gap (up to 8.6 ms vs median 0.14 ms), inflating mean idle time (excluded from measured model step)",
+  "[decode] attn_kv_write: no separate KV-cache write op; the ragged paged attention kernel writes new K/V (counted in attn_core)",
+  "[decode] unmodeled op: loop fusion: jit(_read_ple_state_op) @ple_state.py:74 [post-HLO slice_bitcast_fusion] (1.8677 ms/step, 1.0 calls/step)",
+  "[decode] unmodeled op: loop fusion: jit(_read_ple_state_op) @ple_state.py:74 [post-HLO slice_bitcast_fusion.1] (0.7926 ms/step, 1.0 calls/step)",
+  "[decode] unmodeled op: conditional: conditional.130 @qsa.py:91 [post-HLO conditional.130] (0.4333 ms/step, 1.0 calls/step)",
+  "[decode] unmodeled op: conditional: conditional.137 @qsa.py:91 [post-HLO conditional.137] (0.4297 ms/step, 1.0 calls/step)",
+  "[decode] unmodeled op: conditional: conditional.134 @qsa.py:91 [post-HLO conditional.134] (0.4273 ms/step, 1.0 calls/step)",
+  "[decode] unmodeled op: conditional: conditional.139 @qsa.py:91 [post-HLO conditional.139] (0.4219 ms/step, 1.0 calls/step)",
+  "[decode] unmodeled op: conditional: conditional.136 @qsa.py:91 [post-HLO conditional.136] (0.4203 ms/step, 1.0 calls/step)",
+  "[decode] unmodeled op: conditional: conditional.138 @qsa.py:91 [post-HLO conditional.138] (0.4202 ms/step, 1.0 calls/step)",
+  "Decode trace compiled for 16 tokens/replica (DP=1 -> slice concurrency=16, requested 1/replica); auto-aligned concurrency to 16.",
+  "Gated MoE decode moe_gate_up measured (0.35 ms) < uniform routing floor (1.70 ms); likely non-uniform Zipf routing. Supply measured moe_active_expert_frac from router top-k counts to adjust."
+ ]
+}

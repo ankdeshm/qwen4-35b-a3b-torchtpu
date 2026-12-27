@@ -1,0 +1,79 @@
+{
+  "label": "iter5b_code_arm_qsa_ple:isl1k_osl256_c64",
+  "engine": "vllm-torchtpu",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "num_chips": 4,
+  "api_mode": "completions",
+  "input_tokens_target": 1024,
+  "input_tokens_actual_mean": 1030.0,
+  "output_tokens_target": 256,
+  "output_tokens_actual_mean": 256,
+  "prefix_tokens": 0,
+  "prefix_ratio": 0.0,
+  "hit_request_rate": 0.0,
+  "num_prefix_groups": 0,
+  "ignore_eos": true,
+  "concurrency": 64,
+  "num_requests": 128,
+  "completed_requests": 128,
+  "failed_requests": 0,
+  "wall_time_s": 14.991,
+  "req_per_s": 8.538,
+  "input_tok_s": 8794.31,
+  "output_tok_s": 2185.79,
+  "total_tok_s": 10980.09,
+  "output_tok_s_per_chip": 546.45,
+  "output_tok_s_per_user": 39.89,
+  "ttft_ms": {
+    "p50": 1087.33,
+    "p90": 1993.11,
+    "p99": 2434.06,
+    "mean": 1118.15,
+    "min": 99.67,
+    "max": 2434.17
+  },
+  "tpot_ms": {
+    "p50": 25.07,
+    "p90": 27.44,
+    "p99": 28.23,
+    "mean": 24.89
+  },
+  "itl_ms": {
+    "p50": 19.98,
+    "p90": 20.29,
+    "p99": 271.64,
+    "mean": 24.89
+  },
+  "e2e_ms": {
+    "p50": 7450.98,
+    "p90": 8384.82,
+    "p99": 8912.72,
+    "mean": 7466.17
+  },
+  "server_prefix_cache_hit_rate": 0.0,
+  "server_spec_accept_rate": null,
+  "server_metrics_delta": {
+    "vllm:kv_cache_usage_perc": 0.0,
+    "vllm:prefix_cache_queries_total": 131839.0,
+    "vllm:prefix_cache_queries_created": 0.0,
+    "vllm:prefix_cache_hits_total": 0.0,
+    "vllm:prefix_cache_hits_created": 0.0,
+    "vllm:external_prefix_cache_queries_total": 0.0,
+    "vllm:external_prefix_cache_queries_created": 0.0,
+    "vllm:external_prefix_cache_hits_total": 0.0,
+    "vllm:external_prefix_cache_hits_created": 0.0,
+    "vllm:num_preemptions_total": 0.0,
+    "vllm:num_preemptions_created": 0.0,
+    "vllm:prompt_tokens_total": 131839.0,
+    "vllm:generation_tokens_total": 32768.0,
+    "vllm:request_num_preemptions_bucket": 1024.0,
+    "vllm:request_num_preemptions_count": 128.0,
+    "vllm:request_num_preemptions_sum": 0.0,
+    "vllm:request_num_preemptions_created": 0.0
+  },
+  "sample_outputs": [
+    " lookup gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gat",
+    " gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gat"
+  ],
+  "errors": []
+}

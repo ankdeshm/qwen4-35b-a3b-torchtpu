@@ -1,0 +1,53 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: stage-hf-qwen4-35b-a3b
+  namespace: default
+  labels:
+    app: stage-hf-qwen4-35b-a3b
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app: stage-hf-qwen4-35b-a3b
+    spec:
+      nodeSelector:
+        cloud.google.com/gke-nodepool: default-pool
+      restartPolicy: OnFailure
+      serviceAccountName: default
+      containers:
+      - name: streamer
+        image: python:3.11-slim
+        imagePullPolicy: IfNotPresent
+        command: ["/bin/bash", "-c"]
+        args:
+        - |
+          set -euo pipefail
+          pip install --no-cache-dir -q huggingface_hub google-cloud-storage requests
+          python3 /scripts/stage_hf_to_gcs.py \
+            --bucket=<YOUR_GCS_BUCKET> \
+            --prefix=models \
+            --workers=10 \
+            --repos="Qwen/Qwen4-35B-A3B"
+        env:
+        - name: HF_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: hf-token
+              key: HF_TOKEN
+              optional: true
+        resources:
+          requests:
+            cpu: "1"
+            memory: 2Gi
+          limits:
+            cpu: "3500m"
+            memory: 6Gi
+        volumeMounts:
+        - name: stage-script
+          mountPath: /scripts
+      volumes:
+      - name: stage-script
+        configMap:
+          name: stage-hf-script

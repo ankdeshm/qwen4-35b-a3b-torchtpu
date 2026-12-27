@@ -1,0 +1,207 @@
+--- a/sglang_tpu/hooks/hyperconnection.py
++++ b/sglang_tpu/hooks/hyperconnection.py
+@@ -5,20 +5,28 @@
+   Why: GatedResidual.__init__ wraps its mix and combine computations in
+        torch.compile. TPU compiles the whole decoder forward, so the nested
+        compiled function executes its own graph on the outer trace's
+-       placeholders and the first Qwen4-Exp warmup fails on every rank:
+-       "execute(): failed to prepare compiled mode arguments: cannot
+-       Materialize() a placeholder tensor" at hyperconnection.py _mix_compute.
++       placeholders and the first Qwen4-Exp warmup fails on every rank.
+   How: AFTER GatedResidual.__init__: swap the torch.compile wrappers for the
+-       functions they wrap, which the TPU trace compiles with the forward.
+-  Upstream PR or issue: not filed.
+-  Remove when: core asks the platform whether to compile nested helpers.
++       functions they wrap, and register the fused TPU Pallas Hyper-Connections
++       custom ops before torch.compile traces the model.
++
++pack_gated_residual_weights, pallas_gated_residual_mix,
++pallas_gated_residual_combine, pallas_gated_residual_combine_and_normalize
++  Why: Unfused PyTorch/XLA GatedResidual accounts for 40.0% of 2K extend
++       (42.05 ms/step) and 21.7% of c=64 decode (3.09 ms/step) on TPU v5p,
++       including 162 T(4,128)->T(8,128) HBM retile copies from unflatten(-1,(4,2048)).
++  How: Pre-pack load-time (1 + norm_weight) [f32] and concat(w_down, w_inject) [bf16]
++       after load_weights, then route GatedResidual.mix and combine through fused
++       Megacore Pallas kernels (7.41x prefill, 3.46x c=64 decode, zero T(4,128) retiles).
+ """
+ 
+ from __future__ import annotations
+ 
+-from typing import Any
++from typing import Any, Callable
+ 
++import torch
+ 
++
+ def _eager(fn: Any) -> Any:
+     """The function a torch.compile wrapper wraps, or fn itself."""
+     return getattr(fn, "_torchdynamo_orig_callable", fn)
+@@ -30,3 +38,119 @@
+         fn = getattr(residual, name, None)
+         if fn is not None:
+             setattr(residual, name, _eager(fn))
++    if (
++        getattr(residual, "hc_count", None) == 4
++        and getattr(residual, "hidden_size", None) == 2048
++        and getattr(getattr(residual, "config", None), "hc_lowrank", None) == 256
++        and getattr(getattr(residual, "config", None), "hc_per_branch_norm", False)
++    ):
++        from sglang_tpu import hc_gated_residual
++
++        hc_gated_residual.register_ops()
++
++
++def pack_gated_residual_weights(result: Any, model: Any, *args, **kwargs) -> None:
++    """AFTER Qwen4Exp*.load_weights: pack Pallas HC weights once on TPU."""
++    from sglang.srt.layers.hyperconnection import GatedResidual
++
++    packed = 0
++    for m in model.modules():
++        if (
++            isinstance(m, GatedResidual)
++            and getattr(m, "hc_count", None) == 4
++            and getattr(m, "hidden_size", None) == 2048
++            and getattr(m.config, "hc_lowrank", None) == 256
++            and getattr(m.config, "hc_per_branch_norm", False)
++            and hasattr(m, "hc_norm")
++            and hasattr(m, "input_mix_weight_down")
++            and hasattr(m, "input_mix_weight_up")
++            and hasattr(m, "block_inject_weight")
++        ):
++            norm_scale = (1.0 + m.hc_norm.weight.detach().float()).contiguous()
++            w_down_inject = torch.cat(
++                [
++                    m.input_mix_weight_down.weight.detach().to(torch.bfloat16),
++                    m.block_inject_weight.weight.detach().to(torch.bfloat16),
++                ],
++                dim=0,
++            ).contiguous()
++            m.register_buffer("_tpu_norm_scale", norm_scale, persistent=False)
++            m.register_buffer("_tpu_w_down_inject", w_down_inject, persistent=False)
++            packed += 1
++    if packed:
++        from sglang_tpu import hc_gated_residual
++
++        hc_gated_residual.register_ops()
++
++
++def pallas_gated_residual_mix(
++    original: Callable,
++    self: Any,
++    hyper_input: torch.Tensor,
++    normalized_input: torch.Tensor | None = None,
++):
++    """AROUND GatedResidual.mix."""
++    norm_scale = getattr(self, "_tpu_norm_scale", None)
++    w_down_inject = getattr(self, "_tpu_w_down_inject", None)
++    if normalized_input is None and norm_scale is not None and w_down_inject is not None:
++        from sglang_tpu.hc_gated_residual import (
++            hc_mix_gate,
++            supports_hc_gated_residual,
++        )
++
++        if supports_hc_gated_residual(
++            hyper_input,
++            self.hc_count,
++            self.hidden_size,
++            self.config.hc_lowrank,
++            self.config.hc_per_branch_norm,
++        ):
++            mixed_input, inject_gate = hc_mix_gate(
++                hyper_input,
++                norm_scale,
++                w_down_inject,
++                self.input_mix_weight_up.weight,
++            )
++            return mixed_input, (hyper_input, None, inject_gate)
++    return original(self, hyper_input, normalized_input=normalized_input)
++
++
++def pallas_gated_residual_combine(
++    original: Callable,
++    self: Any,
++    block_output: torch.Tensor,
++    residuals: tuple[torch.Tensor, torch.Tensor | None, torch.Tensor | None],
++):
++    """AROUND GatedResidual.combine."""
++    hyper_input, hyper_input_normed, partials = residuals
++    if (
++        hyper_input_normed is None
++        and partials is not None
++        and hyper_input.device.type == "tpu"
++        and block_output.shape[0] > 0
++    ):
++        from sglang_tpu.hc_gated_residual import hc_combine
++
++        return hc_combine(hyper_input, block_output, partials)
++    return original(self, block_output, residuals)
++
++
++def pallas_gated_residual_combine_and_normalize(
++    original: Callable,
++    self: Any,
++    block_output: torch.Tensor,
++    residuals: tuple[torch.Tensor, torch.Tensor | None, torch.Tensor | None],
++    next_norm: Any,
++):
++    """AROUND GatedResidual.combine_and_normalize."""
++    hyper_input, hyper_input_normed, partials = residuals
++    if (
++        hyper_input_normed is None
++        and partials is not None
++        and hyper_input.device.type == "tpu"
++        and block_output.shape[0] > 0
++    ):
++        from sglang_tpu.hc_gated_residual import hc_combine
++
++        return hc_combine(hyper_input, block_output, partials), None
++    return original(self, block_output, residuals, next_norm)
+--- a/sglang_tpu/hooks/__init__.py
++++ b/sglang_tpu/hooks/__init__.py
+@@ -68,7 +68,13 @@
+ from sglang_tpu.hooks.glm_flash_megakernel import route_glm_flash_megakernel
+ from sglang_tpu.hooks.hicache_swa_metrics import hook_specs as hicache_swa_metrics_hooks
+ from sglang_tpu.hooks.host_padding import hook_specs as host_padding_hooks
+-from sglang_tpu.hooks.hyperconnection import eager_gated_residual
++from sglang_tpu.hooks.hyperconnection import (
++    eager_gated_residual,
++    pack_gated_residual_weights,
++    pallas_gated_residual_combine,
++    pallas_gated_residual_combine_and_normalize,
++    pallas_gated_residual_mix,
++)
+ from sglang_tpu.hooks.k3_megakernel import (
+     attach_k3_megakernel,
+     k3_megakernel_forward,
+@@ -194,6 +200,31 @@
+         HookType.AFTER,
+     ),
+     (
++        "sglang.srt.models.qwen4_exp.Qwen4ExpForConditionalGeneration.load_weights",
++        pack_gated_residual_weights,
++        HookType.AFTER,
++    ),
++    (
++        "sglang.srt.models.qwen4_exp.Qwen4ExpModel.load_weights",
++        pack_gated_residual_weights,
++        HookType.AFTER,
++    ),
++    (
++        "sglang.srt.layers.hyperconnection.GatedResidual.mix",
++        pallas_gated_residual_mix,
++        HookType.AROUND,
++    ),
++    (
++        "sglang.srt.layers.hyperconnection.GatedResidual.combine",
++        pallas_gated_residual_combine,
++        HookType.AROUND,
++    ),
++    (
++        "sglang.srt.layers.hyperconnection.GatedResidual.combine_and_normalize",
++        pallas_gated_residual_combine_and_normalize,
++        HookType.AROUND,
++    ),
++    (
+         "sglang.srt.utils.process.set_gpu_proc_affinity",
+         bind_rank_cpu_set,
+         HookType.AROUND,

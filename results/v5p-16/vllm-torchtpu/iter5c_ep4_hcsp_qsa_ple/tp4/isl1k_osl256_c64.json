@@ -1,0 +1,79 @@
+{
+  "label": "iter5c_ep4_hcsp_qsa_ple:isl1k_osl256_c64",
+  "engine": "vllm-torchtpu",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "num_chips": 4,
+  "api_mode": "completions",
+  "input_tokens_target": 1024,
+  "input_tokens_actual_mean": 1030.0,
+  "output_tokens_target": 256,
+  "output_tokens_actual_mean": 256,
+  "prefix_tokens": 0,
+  "prefix_ratio": 0.0,
+  "hit_request_rate": 0.0,
+  "num_prefix_groups": 0,
+  "ignore_eos": true,
+  "concurrency": 64,
+  "num_requests": 128,
+  "completed_requests": 128,
+  "failed_requests": 0,
+  "wall_time_s": 14.757,
+  "req_per_s": 8.674,
+  "input_tok_s": 8934.14,
+  "output_tok_s": 2220.54,
+  "total_tok_s": 11154.68,
+  "output_tok_s_per_chip": 555.14,
+  "output_tok_s_per_user": 39.04,
+  "ttft_ms": {
+    "p50": 792.44,
+    "p90": 2047.55,
+    "p99": 2311.48,
+    "mean": 1032.55,
+    "min": 104.65,
+    "max": 2375.37
+  },
+  "tpot_ms": {
+    "p50": 25.61,
+    "p90": 26.94,
+    "p99": 28.03,
+    "mean": 24.77
+  },
+  "itl_ms": {
+    "p50": 20.01,
+    "p90": 20.27,
+    "p99": 262.99,
+    "mean": 24.77
+  },
+  "e2e_ms": {
+    "p50": 7305.45,
+    "p90": 8579.46,
+    "p99": 8842.11,
+    "mean": 7348.52
+  },
+  "server_prefix_cache_hit_rate": 0.0,
+  "server_spec_accept_rate": null,
+  "server_metrics_delta": {
+    "vllm:kv_cache_usage_perc": 0.0,
+    "vllm:prefix_cache_queries_total": 131839.0,
+    "vllm:prefix_cache_queries_created": 0.0,
+    "vllm:prefix_cache_hits_total": 0.0,
+    "vllm:prefix_cache_hits_created": 0.0,
+    "vllm:external_prefix_cache_queries_total": 0.0,
+    "vllm:external_prefix_cache_queries_created": 0.0,
+    "vllm:external_prefix_cache_hits_total": 0.0,
+    "vllm:external_prefix_cache_hits_created": 0.0,
+    "vllm:num_preemptions_total": 0.0,
+    "vllm:num_preemptions_created": 0.0,
+    "vllm:prompt_tokens_total": 131839.0,
+    "vllm:generation_tokens_total": 32768.0,
+    "vllm:request_num_preemptions_bucket": 1024.0,
+    "vllm:request_num_preemptions_count": 128.0,
+    "vllm:request_num_preemptions_sum": 0.0,
+    "vllm:request_num_preemptions_created": 0.0
+  },
+  "sample_outputs": [
+    " gather gather gather gather gather gather gather\n\n# [Cold #64]\n\n    Last year, I was working on a project for a client in the financial services industry. They had a legacy system that was written in",
+    " gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gat"
+  ],
+  "errors": []
+}

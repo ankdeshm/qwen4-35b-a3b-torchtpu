@@ -1,0 +1,10 @@
+# Local scratch sources, raw XProf trace binaries, and temporary files
+scratch_src/
+scratch_traces/
+*.xplane.pb
+*.pt.trace.json.gz
+__pycache__/
+*.pyc
+.DS_Store
+*.tmp
+*.log

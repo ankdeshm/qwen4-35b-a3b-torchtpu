@@ -1,0 +1,13 @@
+--- /workspace/vllm-torchtpu/src/vllm_torchtpu/models/qwen4_exp/kernels/qsa.py.orig	2026-12-17 01:00:13.000000000 +0000
++++ /workspace/vllm-torchtpu/src/vllm_torchtpu/models/qwen4_exp/kernels/qsa.py	2026-12-26 02:15:06.959004431 +0000
+@@ -21,8 +21,8 @@
+ import jax.numpy as jnp
+ 
+ # Chunk sizes bounding HBM/VMEM peak during tiled sparse attention.
+-SPARSE_TOKEN_BATCH = 64
+-_SPARSE_ATTN_BATCH = 8
++SPARSE_TOKEN_BATCH = 128
++_SPARSE_ATTN_BATCH = 64
+ SPARSE_BLOCK_TILE = 4096
+ 
+ _FP8_MAX = float(jnp.finfo(jnp.float8_e4m3fn).max)

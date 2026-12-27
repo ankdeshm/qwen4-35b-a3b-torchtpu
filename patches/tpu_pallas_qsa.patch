@@ -1,0 +1,2671 @@
+diff --git a/vllm_torchtpu/models/qwen4_exp/kernels/qsa.py b/vllm_torchtpu/models/qwen4_exp/kernels/qsa.py
+index 6d58508..59450b1 100644
+--- a/vllm_torchtpu/models/qwen4_exp/kernels/qsa.py
++++ b/vllm_torchtpu/models/qwen4_exp/kernels/qsa.py
+@@ -11,26 +11,2057 @@
+ # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
+-"""Pure JAX kernel for Qwen4Exp QSA (query-selected sparse attention)."""
++"""TPU Pallas/Mosaic QSA (query-selected sparse attention) kernels.
++
++Implements fused TensorCore Pallas kernels for Qwen4Exp QSA across both prefill
++and decode on Cloud TPU Megacore while keeping an exact pure-JAX fallback for
++non-standard pool dtypes, shapes, or head counts:
++  - Batched prior-raw gather and dual-core double-buffered index pool update.
++  - Split-aligned (128 + tail) pooled-key extraction without column zero-padding.
++  - Zero-spill fused prefill indexer + GQA-folded FlashAttention with 4-way
++    exact monotone-key threshold search and strided dual-core dispatch.
++  - Unified zero-spill fused decode kernel with 8-sublane register-only KV
++    bit-unpacking, 2-probe exact threshold search, pipelined VMEM-to-SMEM
++    bitmask transfer, and strided dual-core dispatch.
++"""
+ 
+ from __future__ import annotations
+ 
+-import math
++import functools
++import math
++
++import jax
++import jax.numpy as jnp
++from jax import lax
++from jax.experimental import pallas as pl
++from jax.experimental.pallas import tpu as pltpu
++
++SPARSE_TOKEN_BATCH = 64
++_SPARSE_ATTN_BATCH = 8
++SPARSE_BLOCK_TILE = 4096
++
++_FP8_MAX = float(jnp.finfo(jnp.float8_e4m3fn).max)
++_RAW_KEY_HEAD = 0
++_POOLED_KEY_HEAD = 1
++_Q_NDIM = 3
++_COS_SIN_NDIM = 2
++_POOL_NDIM = 5
++
++_KEY_NEG_INF = -2139095040
++_MASK_NEG = -1.0e30
++_LOG2E = 1.4426950408889634
++_BS_SPAN1 = 0x00800000
++_BS_SPAN2 = 0x01800000
++_PREFILL_BQ_HI = 128
++_PREFILL_BQ_LO = 64
++
++
++def _align_to(x: int, a: int) -> int:
++    return ((x + a - 1) // a) * a
++
++
++def _vmem_limit_bytes(target_bytes: int) -> int | None:
++    try:
++        cap = pltpu.get_tpu_info().vmem_capacity_bytes
++    except Exception:
++        return None
++    if cap <= 0:
++        return None
++    safe_cap = max(32 * 1024 * 1024, cap - 4 * 1024 * 1024)
++    return min(max(target_bytes, 32 * 1024 * 1024), safe_cap)
++
++
++def _make_pow2_mat_16(dtype: jnp.dtype) -> jax.Array:
++    rows = jnp.arange(256, dtype=jnp.int32)[:, None]
++    cols = jnp.arange(128, dtype=jnp.int32)[None, :]
++    grp = rows // 16
++    bit = rows % 16
++    vals = jnp.where(cols == grp, jnp.left_shift(1, bit).astype(jnp.float32), 0.0)
++    return vals.astype(dtype)
++
++
++def _make_expand_main_4(dtype: jnp.dtype) -> jax.Array:
++    c_idx = jnp.arange(4, dtype=jnp.int32)[:, None, None]
++    row = jnp.arange(128, dtype=jnp.int32)[None, :, None]
++    col = jnp.arange(128, dtype=jnp.int32)[None, None, :]
++    blk_for_tok = c_idx * 32 + (col // 4)
++    return jnp.where(row == blk_for_tok, 1.0, 0.0).astype(dtype)
++
++
++def _make_expand_tail(
++    pages_per_tg: int, tail_b: int, ratio: int, dtype: jnp.dtype
++) -> jax.Array:
++    rem_toks = tail_b * ratio
++    s_idx = jnp.arange(pages_per_tg, dtype=jnp.int32)[:, None, None]
++    row = jnp.arange(128, dtype=jnp.int32)[None, :, None]
++    col = jnp.arange(128, dtype=jnp.int32)[None, None, :]
++    blk_for_tok = s_idx * tail_b + (col // ratio)
++    valid = (col < rem_toks) & (row == blk_for_tok)
++    return jnp.where(valid, 1.0, 0.0).astype(dtype)
++
++
++def _monotone_key(scores_f32: jax.Array) -> jax.Array:
++    bits = lax.bitcast_convert_type(scores_f32, jnp.int32)
++    mask = jnp.bitwise_and(jnp.right_shift(bits, 31), jnp.int32(0x7FFFFFFF))
++    return jnp.bitwise_xor(bits, mask)
++
++
++def _b2i(cond: jax.Array) -> jax.Array:
++    return jnp.where(cond, jnp.int32(1), jnp.int32(0))
++
++
++def _b2f(cond: jax.Array) -> jax.Array:
++    return jnp.where(cond, jnp.float32(1.0), jnp.float32(0.0))
++
++
++def _b2bf16(cond: jax.Array, dtype: jnp.dtype) -> jax.Array:
++    return _b2f(cond).astype(dtype)
++
++
++# ===========================================================================
++# Batched Prior-Raw Gather & Double-Buffered / Parallel Index Pool Update
++# ===========================================================================
++
++
++def _gather_prior_raw_kernel(
++    bt_smem,
++    qsl_smem,
++    pos_smem,
++    pool_hbm,
++    out_ref,
++    tmp_vmem,
++    dma_sem,
++    *,
++    num_tokens: int,
++    page_tokens: int,
++    max_tokens: int,
++    ratio: int,
++    index_head_dim: int,
++):
++    r = pl.program_id(0)
++    tok0 = qsl_smem[r]
++    tok1 = qsl_smem[r + 1]
++    q_len = tok1 - tok0
++    out_ref[...] = jnp.zeros(out_ref.shape, out_ref.dtype)
++
++    @pl.when(q_len > 0)
++    def _fetch():
++        safe_t0 = jnp.minimum(tok0, num_tokens - 1)
++        pos0 = pos_smem[safe_t0]
++        for s in range(1, ratio):
++            p = jnp.clip(pos0 - s, 0, max_tokens - 1)
++            lp = p // page_tokens
++            off = p % page_tokens
++            phys = bt_smem[r, lp] * page_tokens + off
++            pltpu.make_async_copy(
++                pool_hbm.at[pl.ds(phys, 1)],
++                tmp_vmem.at[pl.ds(s - 1, 1)],
++                dma_sem,
++            ).start()
++        pltpu.make_async_copy(
++            pool_hbm.at[pl.ds(0, ratio - 1)],
++            tmp_vmem.at[pl.ds(0, ratio - 1)],
++            dma_sem,
++        ).wait()
++        width = pool_hbm.shape[-1]
++        lane_tiles = width // 128
++        u32_flat = tmp_vmem.bitcast(jnp.uint32).reshape(8 * lane_tiles, 128)
++        u_lo = u32_flat[pl.ds(0, 8, lane_tiles), :]
++        raw = pltpu.bitcast(u_lo << 16, jnp.float32).astype(out_ref.dtype)
++        out_ref[...] = raw
++
++
++def _pallas_gather_prior_raw(
++    index_pool_flat: jax.Array,
++    block_tables_2d: jax.Array,
++    query_start_loc: jax.Array,
++    positions: jax.Array,
++    *,
++    num_reqs: int,
++    num_tokens: int,
++    page_tokens: int,
++    max_tokens: int,
++    ratio: int,
++    index_head_dim: int,
++    dtype: jnp.dtype,
++) -> jax.Array:
++    width = index_pool_flat.shape[-1]
++    body = functools.partial(
++        _gather_prior_raw_kernel,
++        num_tokens=num_tokens,
++        page_tokens=page_tokens,
++        max_tokens=max_tokens,
++        ratio=ratio,
++        index_head_dim=index_head_dim,
++    )
++    return pl.pallas_call(
++        body,
++        out_shape=jax.ShapeDtypeStruct((num_reqs, 8, index_head_dim), dtype),
++        grid_spec=pltpu.PrefetchScalarGridSpec(
++            num_scalar_prefetch=3,
++            in_specs=[pl.BlockSpec(memory_space=pltpu.MemorySpace.HBM)],
++            out_specs=pl.BlockSpec((None, 8, index_head_dim), lambda r, *_: (r, 0, 0)),
++            scratch_shapes=[
++                pltpu.VMEM((8, 1, 2, width), index_pool_flat.dtype),
++                pltpu.SemaphoreType.DMA,
++            ],
++            grid=(num_reqs,),
++        ),
++        compiler_params=pltpu.CompilerParams(dimension_semantics=("parallel",)),
++        name="qsa_gather_prior_raw",
++    )(block_tables_2d, query_start_loc, positions, index_pool_flat)
++
++
++def _write_index_pool_prefill_db_kernel(
++    bt_smem,
++    req_smem,
++    pos_smem,
++    valid_smem,
++    bulk_smem,
++    raw_hbm,
++    pooled_hbm,
++    pool_in_hbm,
++    pool_out_hbm,
++    raw_bufs,
++    pooled_bufs,
++    kv_bufs,
++    in_sems,
++    out_sems,
++    *,
++    n_tiles: int,
++    n_cores: int,
++    tile: int,
++    page_tokens: int,
++    max_tokens: int,
++    index_head_dim: int,
++):
++    del pool_in_hbm
++    core = pl.program_id(0)
++    width = pool_out_hbm.shape[-1]
++    n_my = (n_tiles - core + n_cores - 1) // n_cores
++
++    def _start_in(step, buf):
++        g = step * n_cores + core
++        pltpu.make_async_copy(
++            raw_hbm.at[pl.ds(g * tile, tile)], raw_bufs.at[buf], in_sems.at[buf]
++        ).start()
++        pltpu.make_async_copy(
++            pooled_hbm.at[pl.ds(g * tile, tile)], pooled_bufs.at[buf], in_sems.at[buf]
++        ).start()
++
++    def _wait_in(buf):
++        pltpu.make_async_copy(
++            raw_hbm.at[pl.ds(0, tile)], raw_bufs.at[buf], in_sems.at[buf]
++        ).wait()
++        pltpu.make_async_copy(
++            pooled_hbm.at[pl.ds(0, tile)], pooled_bufs.at[buf], in_sems.at[buf]
++        ).wait()
++
++    def _wait_out(buf):
++        pltpu.make_async_copy(
++            kv_bufs.at[buf], pool_out_hbm.at[pl.ds(0, tile)], out_sems.at[buf]
++        ).wait()
++
++    @pl.when(n_my > 0)
++    def _run():
++        _start_in(0, 0)
++
++        def _step(i, _):
++            g = i * n_cores + core
++            t0 = g * tile
++            buf = i & 1
++            nxt = buf ^ 1
++
++            @pl.when(i + 1 < n_my)
++            def _prefetch():
++                _start_in(i + 1, nxt)
++
++            @pl.when(i >= 2)
++            def _drain_prev():
++                _wait_out(buf)
++
++            _wait_in(buf)
++            r_u32 = pltpu.bitcast(raw_bufs[buf].astype(jnp.float32), jnp.uint32) >> 16
++            p_u32 = (
++                pltpu.bitcast(pooled_bufs[buf].astype(jnp.float32), jnp.uint32)
++                & jnp.uint32(0xFFFF0000)
++            )
++            packed = r_u32 | p_u32
++            if width > index_head_dim:
++                packed = jnp.concatenate(
++                    [packed, jnp.zeros((tile, width - index_head_dim), jnp.uint32)],
++                    axis=1,
++                )
++            kv_bufs.at[buf].bitcast(jnp.uint32).reshape(tile, width)[...] = packed
++
++            @pl.when(bulk_smem[g] != 0)
++            def _write_bulk():
++                p0 = jnp.clip(pos_smem[t0], 0, max_tokens - 1)
++                slot0 = bt_smem[req_smem[t0], p0 // page_tokens] * page_tokens + (
++                    p0 % page_tokens
++                )
++                pltpu.make_async_copy(
++                    kv_bufs.at[buf],
++                    pool_out_hbm.at[pl.ds(slot0, tile)],
++                    out_sems.at[buf],
++                ).start()
++
++            @pl.when(bulk_smem[g] == 0)
++            def _write_rows():
++                def _row(k, _):
++                    t = t0 + k
++                    p = jnp.clip(pos_smem[t], 0, max_tokens - 1)
++                    real_slot = bt_smem[req_smem[t], p // page_tokens] * page_tokens + (
++                        p % page_tokens
++                    )
++                    slot = jnp.where(valid_smem[t] != 0, real_slot, 0)
++                    pltpu.make_async_copy(
++                        kv_bufs.at[buf, pl.ds(k, 1)],
++                        pool_out_hbm.at[pl.ds(slot, 1)],
++                        out_sems.at[buf],
++                    ).start()
++                    return None
++
++                lax.fori_loop(0, tile, _row, None)
++
++            return None
++
++        lax.fori_loop(0, n_my, _step, None)
++
++        @pl.when(n_my >= 2)
++        def _drain_m2():
++            _wait_out((n_my - 2) & 1)
++
++        _wait_out((n_my - 1) & 1)
++
++
++def _write_index_pool_small_parallel_kernel(
++    bt_smem,
++    req_smem,
++    pos_smem,
++    num_live_smem,
++    raw_ref,
++    pooled_ref,
++    pool_in_hbm,
++    pool_out_hbm,
++    kv_vmem,
++    dma_sem,
++    *,
++    num_tokens: int,
++    t_pad: int,
++    page_tokens: int,
++    max_tokens: int,
++):
++    del pool_in_hbm
++    core = pl.program_id(0)
++    width = pool_out_hbm.shape[-1]
++    index_dim = raw_ref.shape[-1]
++
++    r_u32 = pltpu.bitcast(raw_ref[...].astype(jnp.float32), jnp.uint32) >> 16
++    p_u32 = pltpu.bitcast(pooled_ref[...].astype(jnp.float32), jnp.uint32) & jnp.uint32(
++        0xFFFF0000
++    )
++    packed = r_u32 | p_u32
++    if width > index_dim:
++        packed = jnp.concatenate(
++            [packed, jnp.zeros((t_pad, width - index_dim), jnp.uint32)], axis=1
++        )
++    kv_vmem.bitcast(jnp.uint32).reshape(t_pad, width)[...] = packed
++
++    n_live = num_live_smem[0]
++    n_my = (n_live - core + 1) // 2
++
++    @pl.when(n_my > 0)
++    def _write_live():
++        def _issue(k, _):
++            t = k * 2 + core
++            p = jnp.clip(pos_smem[t], 0, max_tokens - 1)
++            slot = bt_smem[req_smem[t], p // page_tokens] * page_tokens + (
++                p % page_tokens
++            )
++            pltpu.make_async_copy(
++                kv_vmem.at[pl.ds(t, 1)],
++                pool_out_hbm.at[pl.ds(slot, 1)],
++                dma_sem,
++            ).start()
++            return None
++
++        lax.fori_loop(0, n_my, _issue, None)
++
++        def _wait(k, _):
++            pltpu.make_async_copy(
++                kv_vmem.at[pl.ds(0, 1)],
++                pool_out_hbm.at[pl.ds(0, 1)],
++                dma_sem,
++            ).wait()
++            return None
++
++        lax.fori_loop(0, n_my, _wait, None)
++
++    @pl.when((core == 0) & (n_live < num_tokens))
++    def _write_null_slot():
++        cp = pltpu.make_async_copy(
++            kv_vmem.at[pl.ds(num_tokens - 1, 1)],
++            pool_out_hbm.at[pl.ds(0, 1)],
++            dma_sem,
++        )
++        cp.start()
++        cp.wait()
++
++
++def _pallas_update_index_pool(
++    index_pool: jax.Array,
++    block_tables_2d: jax.Array,
++    *,
++    num_reqs: int,
++    query_start_loc: jax.Array,
++    request: jax.Array,
++    chunk_pos: jax.Array,
++    valid: jax.Array,
++    positions: jax.Array,
++    raw_keys: jax.Array,
++    pooled_cos_sin: jax.Array,
++    k_norm_weight: jax.Array,
++    ratio: int,
++    index_head_dim: int,
++    norm_eps: float,
++) -> jax.Array:
++    num_tokens = raw_keys.shape[0]
++    num_pages, page_tokens, groups, pack, width = index_pool.shape
++    max_tokens = block_tables_2d.shape[1] * page_tokens
++    pool_flat = index_pool.reshape(num_pages * page_tokens, groups, pack, width)
++
++    prior_raw = _pallas_gather_prior_raw(
++        pool_flat,
++        block_tables_2d,
++        query_start_loc,
++        positions,
++        num_reqs=num_reqs,
++        num_tokens=num_tokens,
++        page_tokens=page_tokens,
++        max_tokens=max_tokens,
++        ratio=ratio,
++        index_head_dim=index_head_dim,
++        dtype=raw_keys.dtype,
++    )
++
++    if num_tokens >= 128:
++        shifted = jnp.stack(
++            [jnp.roll(raw_keys, shift, axis=0) for shift in range(1, ratio)], axis=1
++        )
++        in_chunk = (chunk_pos[:, None] >= jnp.arange(1, ratio))[..., None]
++        single_req = query_start_loc[1] == query_start_loc[num_reqs]
++
++        def _cached_single() -> jax.Array:
++            p0 = prior_raw[0, :3]
++            t_idx = jnp.arange(num_tokens, dtype=jnp.int32)
++            c1 = jnp.broadcast_to(p0[0][None, :], (num_tokens, index_head_dim))
++            c2 = jnp.where(t_idx[:, None] == 0, p0[1][None, :], p0[0][None, :])
++            c3 = jnp.where(
++                t_idx[:, None] == 0,
++                p0[2][None, :],
++                jnp.where(t_idx[:, None] == 1, p0[1][None, :], p0[0][None, :]),
++            )
++            return jnp.stack([c1, c2, c3], axis=1)
++
++        def _cached_multi() -> jax.Array:
++            need_idx = jnp.clip(
++                jnp.arange(1, ratio, dtype=jnp.int32)[None, :] - chunk_pos[:, None] - 1,
++                0,
++                ratio - 2,
++            )
++            return prior_raw[request[:, None], need_idx]
++
++        cached = lax.cond(single_req, _cached_single, _cached_multi)
++    else:
++        tok_idx = jnp.arange(num_tokens, dtype=jnp.int32)[:, None]
++        shifts = jnp.arange(1, ratio, dtype=jnp.int32)[None, :]
++        shifted = raw_keys[jnp.maximum(tok_idx - shifts, 0)]
++        in_chunk = (chunk_pos[:, None] >= shifts)[..., None]
++        need_idx = jnp.clip(shifts - chunk_pos[:, None] - 1, 0, ratio - 2)
++        cached = prior_raw[request[:, None], need_idx]
++
++    block = jnp.concatenate(
++        [raw_keys[:, None], jnp.where(in_chunk, shifted, cached)], axis=1
++    )
++    pooled = block.astype(jnp.float32).mean(axis=1).astype(raw_keys.dtype)
++    pooled = _rope(_rms_norm(pooled, k_norm_weight, norm_eps), pooled_cos_sin)
++    pooled = jnp.where(((positions + 1) % ratio == 0)[:, None], pooled, 0)
++
++    tile = 128
++    if num_tokens >= tile and num_tokens % tile == 0:
++        n_tiles = num_tokens // tile
++        pos_t = positions.reshape(n_tiles, tile)
++        req_t = request.reshape(n_tiles, tile)
++        val_t = valid.reshape(n_tiles, tile)
++        p_clip = jnp.clip(pos_t, 0, max_tokens - 1)
++        bulk = (
++            jnp.all(val_t, axis=1)
++            & jnp.all(req_t == req_t[:, :1], axis=1)
++            & jnp.all(p_clip // page_tokens == (p_clip[:, :1] // page_tokens), axis=1)
++            & jnp.all(
++                p_clip == p_clip[:, :1] + jnp.arange(tile, dtype=jnp.int32)[None, :],
++                axis=1,
++            )
++        ).astype(jnp.int32)
++        n_cores = 2 if n_tiles >= 2 else 1
++        body = functools.partial(
++            _write_index_pool_prefill_db_kernel,
++            n_tiles=n_tiles,
++            n_cores=n_cores,
++            tile=tile,
++            page_tokens=page_tokens,
++            max_tokens=max_tokens,
++            index_head_dim=index_head_dim,
++        )
++        updated_flat = pl.pallas_call(
++            body,
++            out_shape=jax.ShapeDtypeStruct(pool_flat.shape, pool_flat.dtype),
++            grid_spec=pltpu.PrefetchScalarGridSpec(
++                num_scalar_prefetch=5,
++                in_specs=[
++                    pl.BlockSpec(memory_space=pltpu.MemorySpace.HBM),
++                    pl.BlockSpec(memory_space=pltpu.MemorySpace.HBM),
++                    pl.BlockSpec(memory_space=pltpu.MemorySpace.HBM),
++                ],
++                out_specs=pl.BlockSpec(memory_space=pltpu.MemorySpace.HBM),
++                scratch_shapes=[
++                    pltpu.VMEM((2, tile, index_head_dim), raw_keys.dtype),
++                    pltpu.VMEM((2, tile, index_head_dim), pooled.dtype),
++                    pltpu.VMEM((2, tile, 1, 2, width), pool_flat.dtype),
++                    pltpu.SemaphoreType.DMA((2,)),
++                    pltpu.SemaphoreType.DMA((2,)),
++                ],
++                grid=(n_cores,),
++            ),
++            input_output_aliases={7: 0},
++            compiler_params=pltpu.CompilerParams(dimension_semantics=("parallel",)),
++            name="qsa_write_index_pool_prefill",
++        )(
++            block_tables_2d,
++            request,
++            positions,
++            valid.astype(jnp.int32),
++            bulk,
++            raw_keys,
++            pooled,
++            pool_flat,
++        )
++    else:
++        t_pad = _align_to(num_tokens, 8)
++        raw_p = (
++            jnp.pad(raw_keys, ((0, t_pad - num_tokens), (0, 0)))
++            if t_pad > num_tokens
++            else raw_keys
++        )
++        pooled_p = (
++            jnp.pad(pooled, ((0, t_pad - num_tokens), (0, 0)))
++            if t_pad > num_tokens
++            else pooled
++        )
++        num_live = query_start_loc[num_reqs : num_reqs + 1]
++        body = functools.partial(
++            _write_index_pool_small_parallel_kernel,
++            num_tokens=num_tokens,
++            t_pad=t_pad,
++            page_tokens=page_tokens,
++            max_tokens=max_tokens,
++        )
++        updated_flat = pl.pallas_call(
++            body,
++            out_shape=jax.ShapeDtypeStruct(pool_flat.shape, pool_flat.dtype),
++            grid_spec=pltpu.PrefetchScalarGridSpec(
++                num_scalar_prefetch=4,
++                in_specs=[
++                    pl.BlockSpec((t_pad, index_head_dim), lambda *_: (0, 0)),
++                    pl.BlockSpec((t_pad, index_head_dim), lambda *_: (0, 0)),
++                    pl.BlockSpec(memory_space=pltpu.MemorySpace.HBM),
++                ],
++                out_specs=pl.BlockSpec(memory_space=pltpu.MemorySpace.HBM),
++                scratch_shapes=[
++                    pltpu.VMEM((t_pad, 1, 2, width), pool_flat.dtype),
++                    pltpu.SemaphoreType.DMA,
++                ],
++                grid=(2,),
++            ),
++            input_output_aliases={6: 0},
++            compiler_params=pltpu.CompilerParams(dimension_semantics=("parallel",)),
++            name="qsa_write_index_pool_small",
++        )(
++            block_tables_2d,
++            request,
++            positions,
++            num_live,
++            raw_p,
++            pooled_p,
++            pool_flat,
++        )
++    return updated_flat.reshape(index_pool.shape)
++
++
++# ===========================================================================
++# Prefill: Zero-Padding Split-Aligned Pooled-Key Extraction
++# ===========================================================================
++
++
++def _extract_pooled_keys_split_kernel(
++    req_bt_smem,
++    num_idx_pages_smem,
++    index_pool_hbm,
++    pk_main_hbm,
++    pk_tail_hbm,
++    page_bufs,
++    page_sems,
++    pk_m_bufs,
++    pk_m_sems,
++    pk_t_vmem,
++    pk_t_sem,
++    *,
++    max_pages: int,
++    max_tg: int,
++    page_tokens: int,
++    blocks_per_page: int,
++    tail_b: int,
++    pages_per_tg: int,
++):
++    core = pl.program_id(0)
++    slot = pl.program_id(1)
++    tg = slot * 2 + core
++    n_pages = num_idx_pages_smem[0]
++    width = index_pool_hbm.shape[-1]
++    lane_tiles = width // 128
++    base_lp = tg * pages_per_tg
++    n_in_tg = jnp.clip(n_pages - base_lp, 0, pages_per_tg)
++
++    @pl.when((tg < max_tg) & (n_in_tg > 0))
++    def _run_tg():
++        if tail_b > 0:
++            def _zero_t(j, _):
++                pk_t_vmem[j] = jnp.zeros((tail_b, 128), pk_t_vmem.dtype)
++                return None
++
++            lax.fori_loop(0, pages_per_tg, _zero_t, None)
++
++        p0 = req_bt_smem[base_lp]
++        pltpu.make_async_copy(
++            index_pool_hbm.at[pl.ds(p0 * page_tokens, page_tokens)],
++            page_bufs.at[0],
++            page_sems.at[0],
++        ).start()
++
++        def _j_step(j, _):
++            lp = base_lp + j
++            buf = j & 1
++            nxt = buf ^ 1
++
++            @pl.when(j + 1 < n_in_tg)
++            def _prefetch():
++                pn = req_bt_smem[lp + 1]
++                pltpu.make_async_copy(
++                    index_pool_hbm.at[pl.ds(pn * page_tokens, page_tokens)],
++                    page_bufs.at[nxt],
++                    page_sems.at[nxt],
++                ).start()
++
++            @pl.when(j >= 2)
++            def _drain_out():
++                pltpu.make_async_copy(
++                    pk_m_bufs.at[buf], pk_main_hbm.at[0], pk_m_sems.at[buf]
++                ).wait()
++
++            pltpu.make_async_copy(
++                index_pool_hbm.at[pl.ds(0, page_tokens)],
++                page_bufs.at[buf],
++                page_sems.at[buf],
++            ).wait()
++
++            u32_flat = (
++                page_bufs.at[buf]
++                .bitcast(jnp.uint32)
++                .reshape(page_tokens * lane_tiles, 128)
++            )
++            vals = u32_flat[pl.ds(3 * lane_tiles, blocks_per_page, 4 * lane_tiles), :]
++            pk = pltpu.bitcast(vals & jnp.uint32(0xFFFF0000), jnp.float32).astype(
++                pk_m_bufs.dtype
++            )
++            pk_m_bufs[buf] = pk[:128, :]
++            pltpu.make_async_copy(
++                pk_m_bufs.at[buf], pk_main_hbm.at[lp], pk_m_sems.at[buf]
++            ).start()
++            if tail_b > 0:
++                pk_t_vmem[j] = pk[128 : 128 + tail_b, :]
++            return None
++
++        lax.fori_loop(0, n_in_tg, _j_step, None)
++
++        @pl.when(n_in_tg >= 2)
++        def _drain_m2():
++            pltpu.make_async_copy(
++                pk_m_bufs.at[(n_in_tg - 2) & 1],
++                pk_main_hbm.at[0],
++                pk_m_sems.at[(n_in_tg - 2) & 1],
++            ).wait()
++
++        pltpu.make_async_copy(
++            pk_m_bufs.at[(n_in_tg - 1) & 1],
++            pk_main_hbm.at[0],
++            pk_m_sems.at[(n_in_tg - 1) & 1],
++        ).wait()
++
++        if tail_b > 0:
++            cp_t = pltpu.make_async_copy(pk_t_vmem, pk_tail_hbm.at[tg], pk_t_sem)
++            cp_t.start()
++            cp_t.wait()
++
++
++def _pallas_extract_pooled_keys_split(
++    index_pool_flat: jax.Array,
++    req_bt: jax.Array,
++    num_idx_pages: jax.Array,
++    *,
++    max_pages: int,
++    page_tokens: int,
++    blocks_per_page: int,
++    dtype: jnp.dtype,
++) -> tuple[jax.Array, jax.Array, int, int]:
++    width = index_pool_flat.shape[-1]
++    tail_b = blocks_per_page - 128
++    pages_per_tg = (128 // tail_b) if tail_b > 0 else 1
++    max_tg = (max_pages + pages_per_tg - 1) // pages_per_tg
++    grid_slots = (max_tg + 1) // 2
++
++    body = functools.partial(
++        _extract_pooled_keys_split_kernel,
++        max_pages=max_pages,
++        max_tg=max_tg,
++        page_tokens=page_tokens,
++        blocks_per_page=blocks_per_page,
++        tail_b=tail_b,
++        pages_per_tg=pages_per_tg,
++    )
++    pk_t_shape = (
++        (max_tg, pages_per_tg, max(tail_b, 8), 128)
++        if tail_b > 0
++        else (1, 1, 8, 128)
++    )
++    pk_main, pk_tail_4d = pl.pallas_call(
++        body,
++        out_shape=(
++            jax.ShapeDtypeStruct((max_pages, 128, 128), dtype),
++            jax.ShapeDtypeStruct(pk_t_shape, dtype),
++        ),
++        grid_spec=pltpu.PrefetchScalarGridSpec(
++            num_scalar_prefetch=2,
++            in_specs=[pl.BlockSpec(memory_space=pltpu.MemorySpace.HBM)],
++            out_specs=(
++                pl.BlockSpec(memory_space=pltpu.MemorySpace.HBM),
++                pl.BlockSpec(memory_space=pltpu.MemorySpace.HBM),
++            ),
++            scratch_shapes=[
++                pltpu.VMEM((2, page_tokens, 1, 2, width), index_pool_flat.dtype),
++                pltpu.SemaphoreType.DMA((2,)),
++                pltpu.VMEM((2, 128, 128), dtype),
++                pltpu.SemaphoreType.DMA((2,)),
++                pltpu.VMEM((pages_per_tg, max(tail_b, 8), 128), dtype),
++                pltpu.SemaphoreType.DMA,
++            ],
++            grid=(2, grid_slots),
++        ),
++        compiler_params=pltpu.CompilerParams(
++            dimension_semantics=("parallel", "arbitrary")
++        ),
++        name="qsa_extract_pooled_keys_split",
++    )(req_bt, num_idx_pages[None], index_pool_flat)
++    pk_tail = (
++        pk_tail_4d.reshape(max_tg, 128, 128)
++        if tail_b > 0
++        else pk_tail_4d.reshape(1, 8, 128)
++    )
++    return pk_main, pk_tail, tail_b, pages_per_tg
++
++
++# ===========================================================================
++# Prefill: Fused Zero-Spill Indexer + GQA-Folded FlashAttention
++# ===========================================================================
++
++
++def _prefill_fused_kernel(
++    req_bt_smem,
++    tile_max_pos_smem,
++    kv_scales_smem,
++    pos_ref,          # [n_sub, 32, 128] i32
++    vis_ref,          # [n_sub, 32, 128] i32
++    iq_ref,           # [n_sub, 128, 128] bf16 (4 heads x 32 q folded)
++    q_ref,            # [n_sub, 128, D] bf16   (4 heads x 32 q folded)
++    expand_main_ref,  # [4, 128, 128] bf16
++    expand_tail_ref,  # [pages_per_tg, 128, 128] bf16
++    pk_main_hbm,      # [max_pages, 128, 128] bf16
++    pk_tail_hbm,      # [max_tg, 128, 128] bf16
++    main_pool_hbm,    # [total_slots, 1, 2, W] bf16
++    out_ref,          # [n_sub, 128, D] bf16
++    pk_bufs,          # [2, 128, 128] bf16
++    pk_sems,          # DMA((2,))
++    scores_main_vmem, # [max_pages, n_sub, 32, 128] i32
++    scores_tail_vmem, # [max_tg, n_sub, 32, 128] i32
++    lo_vmem,          # [n_sub, 32, 128] i32
++    hi_vmem,          # [n_sub, 32, 128] i32
++    tau_vmem,         # [n_sub, 32, 128] i32
++    col_cut_vmem,     # [n_sub, 32, 128] i32
++    kv_bufs,          # [2, page_tokens, 1, 2, W] bf16
++    kv_sems,          # DMA((2,))
++    k_vmem,           # [128, D] bf16
++    v_vmem,           # [128, D] bf16
++    o_acc,            # [n_sub, 128, D] f32
++    m_acc,            # [n_sub, 128, 128] f32
++    l_acc,            # [n_sub, 128, 128] f32
++    *,
++    n_sub: int,
++    h_q: int,
++    h_idx: int,
++    head_dim: int,
++    max_pages: int,
++    max_tg: int,
++    page_tokens: int,
++    blocks_per_page: int,
++    tail_b: int,
++    pages_per_tg: int,
++    ratio: int,
++    topk_blocks: int,
++    scale: float,
++    inv_sqrt_d: float,
++    strided_2core: bool,
++):
++    if strided_2core:
++        tile_id = pl.program_id(1) * 2 + pl.program_id(0)
++    else:
++        tile_id = pl.program_id(0)
++
++    width = main_pool_hbm.shape[-1]
++    d_tiles = head_dim // 128
++    tile_max_p = tile_max_pos_smem[tile_id]
++    tile_max_vis = (tile_max_p + 1) // ratio
++    n_idx_pages = jnp.minimum(
++        (tile_max_vis + blocks_per_page - 1) // blocks_per_page, max_pages
++    )
++    n_kv_pages = jnp.minimum(
++        (tile_max_p + 1 + page_tokens - 1) // page_tokens, max_pages
++    )
++    n_tg = (n_idx_pages + pages_per_tg - 1) // pages_per_tg
++
++    k_scale = kv_scales_smem[0]
++    v_scale = kv_scales_smem[1]
++    score_scale = scale * k_scale
++
++    col_32_128 = lax.broadcasted_iota(jnp.int32, (32, 128), 1)
++
++    def _init_sub(s, _):
++        hi_vmem[s] = jnp.zeros((32, 128), jnp.int32)
++        o_acc[s] = jnp.zeros((128, head_dim), jnp.float32)
++        m_acc[s] = jnp.full((128, 128), _MASK_NEG, jnp.float32)
++        l_acc[s] = jnp.zeros((128, 128), jnp.float32)
++        return None
++
++    lax.fori_loop(0, n_sub, _init_sub, None)
++
++    # ------------------------------------------------------------------
++    # PHASE 1: Indexer Scoring (GQA-folded 128x128 MXU, zero dead cols)
++    # ------------------------------------------------------------------
++    @pl.when(n_idx_pages > 0)
++    def _phase1_and_2():
++        # 1a. Main 128-block pages (0..n_idx_pages-1)
++        pltpu.make_async_copy(pk_main_hbm.at[0], pk_bufs.at[0], pk_sems.at[0]).start()
++
++        def _score_main(lp, _):
++            buf = lp & 1
++            nxt = buf ^ 1
++
++            @pl.when(lp + 1 < n_idx_pages)
++            def _pref():
++                pltpu.make_async_copy(
++                    pk_main_hbm.at[lp + 1], pk_bufs.at[nxt], pk_sems.at[nxt]
++                ).start()
++
++            pltpu.make_async_copy(
++                pk_main_hbm.at[0], pk_bufs.at[buf], pk_sems.at[buf]
++            ).wait()
++            pk = pk_bufs[buf]
++            bids = lp * blocks_per_page + col_32_128
++
++            def _sub_score(s, _):
++                d = jnp.maximum(
++                    lax.dot_general(
++                        iq_ref[s],
++                        pk,
++                        (((1,), (1,)), ((), ())),
++                        preferred_element_type=jnp.float32,
++                    ),
++                    0.0,
++                )
++                acc = (d[0:32, :] + d[32:64, :] + d[64:96, :] + d[96:128, :]) * inv_sqrt_d
++                acc = jnp.minimum(acc, jnp.float32(3.4e38))
++                keys = jnp.where(
++                    bids < vis_ref[s], _monotone_key(acc), jnp.int32(_KEY_NEG_INF)
++                )
++                scores_main_vmem[lp, s] = keys
++                rmax = jnp.broadcast_to(jnp.max(keys, axis=1, keepdims=True), (32, 128))
++                hi_vmem[s] = jnp.maximum(hi_vmem[s], rmax)
++                return None
++
++            lax.fori_loop(0, n_sub, _sub_score, None)
++            return None
++
++        lax.fori_loop(0, n_idx_pages, _score_main, None)
++
++        # 1b. Tail 8-block groups (0..n_tg-1) packed 16-pages-per-128-cols
++        if tail_b > 0:
++            slot_in_tg = col_32_128 // tail_b
++            off_in_tail = col_32_128 % tail_b
++            pltpu.make_async_copy(
++                pk_tail_hbm.at[0], pk_bufs.at[0], pk_sems.at[0]
++            ).start()
++
++            def _score_tail(tg, _):
++                buf = tg & 1
++                nxt = buf ^ 1
++
++                @pl.when(tg + 1 < n_tg)
++                def _pref():
++                    pltpu.make_async_copy(
++                        pk_tail_hbm.at[tg + 1], pk_bufs.at[nxt], pk_sems.at[nxt]
++                    ).start()
++
++                pltpu.make_async_copy(
++                    pk_tail_hbm.at[0], pk_bufs.at[buf], pk_sems.at[buf]
++                ).wait()
++                pk = pk_bufs[buf]
++                lp_col = tg * pages_per_tg + slot_in_tg
++                bids = lp_col * blocks_per_page + 128 + off_in_tail
++
++                def _sub_t_score(s, _):
++                    d = jnp.maximum(
++                        lax.dot_general(
++                            iq_ref[s],
++                            pk,
++                            (((1,), (1,)), ((), ())),
++                            preferred_element_type=jnp.float32,
++                        ),
++                        0.0,
++                    )
++                    acc = (
++                        d[0:32, :] + d[32:64, :] + d[64:96, :] + d[96:128, :]
++                    ) * inv_sqrt_d
++                    acc = jnp.minimum(acc, jnp.float32(3.4e38))
++                    valid_t = (lp_col < n_idx_pages) & (bids < vis_ref[s])
++                    keys = jnp.where(
++                        valid_t, _monotone_key(acc), jnp.int32(_KEY_NEG_INF)
++                    )
++                    scores_tail_vmem[tg, s] = keys
++                    rmax = jnp.broadcast_to(
++                        jnp.max(keys, axis=1, keepdims=True), (32, 128)
++                    )
++                    hi_vmem[s] = jnp.maximum(hi_vmem[s], rmax)
++                    return None
++
++                lax.fori_loop(0, n_sub, _sub_t_score, None)
++                return None
++
++            lax.fori_loop(0, n_tg, _score_tail, None)
++
++        # ------------------------------------------------------------------
++        # PHASE 2: Exact 17-step 4-Way Top-512 BS (Outer-Only F32 Reduce!)
++        # ------------------------------------------------------------------
++        max_blk_id = n_idx_pages * blocks_per_page
++        topk_f = jnp.float32(topk_blocks)
++
++        def _find_tau_sub(s, _):
++            lo_vmem[s] = jnp.full((32, 128), -1, jnp.int32)
++
++            def _bs4_step(_, __):
++                lo = lo_vmem[s]
++                hi = hi_vmem[s]
++                delta = hi - lo
++                q1 = lo + (delta >> 2)
++                q2 = lo + (delta >> 1)
++                q3 = lo + (delta >> 1) + (delta >> 2)
++
++                def _acc_main(lp, carry):
++                    c1, c2, c3 = carry
++                    k = scores_main_vmem[lp, s]
++                    return (c1 + _b2f(k > q1), c2 + _b2f(k > q2), c3 + _b2f(k > q3))
++
++                z = jnp.zeros((32, 128), jnp.float32)
++                c1, c2, c3 = lax.fori_loop(0, n_idx_pages, _acc_main, (z, z, z))
++
++                if tail_b > 0:
++                    def _acc_tail(tg, carry):
++                        a1, a2, a3 = carry
++                        k = scores_tail_vmem[tg, s]
++                        return (a1 + _b2f(k > q1), a2 + _b2f(k > q2), a3 + _b2f(k > q3))
++
++                    c1, c2, c3 = lax.fori_loop(0, n_tg, _acc_tail, (c1, c2, c3))
++
++                g1 = (
++                    jnp.broadcast_to(jnp.sum(c1, axis=1, keepdims=True), (32, 128))
++                    >= topk_f
++                )
++                g2 = (
++                    jnp.broadcast_to(jnp.sum(c2, axis=1, keepdims=True), (32, 128))
++                    >= topk_f
++                )
++                g3 = (
++                    jnp.broadcast_to(jnp.sum(c3, axis=1, keepdims=True), (32, 128))
++                    >= topk_f
++                )
++                lo_vmem[s] = jnp.where(g3, q3, jnp.where(g2, q2, jnp.where(g1, q1, lo)))
++                hi_vmem[s] = jnp.where(g3, hi, jnp.where(g2, q3, jnp.where(g1, q2, q1)))
++                return None
++
++            lax.fori_loop(0, 17, _bs4_step, None)
++            tau = hi_vmem[s]
++            tau_vmem[s] = tau
++
++            # Exact tie count (outer-only F32 sum)
++            def _cnt_main(lp, carry):
++                ns, nt = carry
++                k = scores_main_vmem[lp, s]
++                return (ns + _b2f(k > tau), nt + _b2f((k == tau) & (k >= 0)))
++
++            z = jnp.zeros((32, 128), jnp.float32)
++            ns_v, nt_v = lax.fori_loop(0, n_idx_pages, _cnt_main, (z, z))
++            if tail_b > 0:
++                def _cnt_tail(tg, carry):
++                    ns, nt = carry
++                    k = scores_tail_vmem[tg, s]
++                    return (ns + _b2f(k > tau), nt + _b2f((k == tau) & (k >= 0)))
++
++                ns_v, nt_v = lax.fori_loop(0, n_tg, _cnt_tail, (ns_v, nt_v))
++
++            n_strict = jnp.broadcast_to(jnp.sum(ns_v, axis=1, keepdims=True), (32, 128))
++            n_ties = jnp.broadcast_to(jnp.sum(nt_v, axis=1, keepdims=True), (32, 128))
++            need_f = topk_f - n_strict
++            has_excess = jnp.sum(_b2f(n_strict + n_ties > topk_f), axis=None) > 0.5
++            col_cut_vmem[s] = jnp.full((32, 128), max_blk_id + 1, jnp.int32)
++
++            @pl.when(has_excess)
++            def _find_col_cut():
++                lo_vmem[s] = jnp.zeros((32, 128), jnp.int32)
++                hi_vmem[s] = jnp.full((32, 128), max_blk_id, jnp.int32)
++
++                def _cbs(_, __):
++                    clo = lo_vmem[s]
++                    chi = hi_vmem[s]
++                    mid_c = clo + ((chi - clo) >> 1)
++
++                    def _cm(lp, acc):
++                        k = scores_main_vmem[lp, s]
++                        bids = lp * blocks_per_page + col_32_128
++                        return acc + _b2f((k == tau) & (k >= 0) & (bids < mid_c))
++
++                    tc = lax.fori_loop(0, n_idx_pages, _cm, jnp.zeros((32, 128), jnp.float32))
++                    if tail_b > 0:
++                        slot_in_tg = col_32_128 // tail_b
++                        off_in_tail = col_32_128 % tail_b
++
++                        def _ct(tg, acc):
++                            k = scores_tail_vmem[tg, s]
++                            lp_col = tg * pages_per_tg + slot_in_tg
++                            bids = lp_col * blocks_per_page + 128 + off_in_tail
++                            return acc + _b2f((k == tau) & (k >= 0) & (bids < mid_c))
++
++                        tc = lax.fori_loop(0, n_tg, _ct, tc)
++
++                    ge = (
++                        jnp.broadcast_to(jnp.sum(tc, axis=1, keepdims=True), (32, 128))
++                        >= need_f
++                    )
++                    lo_vmem[s] = jnp.where(ge, clo, mid_c)
++                    hi_vmem[s] = jnp.where(ge, mid_c, chi)
++                    return None
++
++                lax.fori_loop(0, 16, _cbs, None)
++                col_cut_vmem[s] = hi_vmem[s]
++
++            return None
++
++        lax.fori_loop(0, n_sub, _find_tau_sub, None)
++
++    # ------------------------------------------------------------------
++    # PHASE 3: Zero-Spill Tile-Causal GQA-Folded FlashAttention
++    # ------------------------------------------------------------------
++    n_full_chunks = page_tokens // 128
++    rem_toks = page_tokens % 128
++    strip_iota_32 = lax.broadcasted_iota(jnp.int32, (32, head_dim), 0)
++
++    def _unpack_128_chunk(u32_chunks, c, page_tok_base):
++        chunk_tok_off = c * 128
++        for st in range(4):
++            r0 = st * 32
++            u = u32_chunks[c, st, :, :head_dim]
++            k_s = pltpu.bitcast(u << 16, jnp.float32).astype(jnp.bfloat16)
++            v_s = pltpu.bitcast(u & jnp.uint32(0xFFFF0000), jnp.float32).astype(
++                jnp.bfloat16
++            )
++            # 0.0 * NaN guard on any unwritten KV slot beyond tile_max_p!
++            tok_ok = (page_tok_base + chunk_tok_off + r0 + strip_iota_32) <= tile_max_p
++            k_vmem[pl.ds(r0, 32), :] = jnp.where(tok_ok, k_s, jnp.bfloat16(0.0))
++            v_vmem[pl.ds(r0, 32), :] = jnp.where(tok_ok, v_s, jnp.bfloat16(0.0))
++
++    def _unpack_rem_chunk(buf, chunk_tok_off, page_tok_base):
++        # rem_toks = 32 for page_tokens=544 (generalizes to any multiple of 32 <= 128)
++        n_rem_strips = rem_toks // 32
++        for st in range(4):
++            r0 = st * 32
++            if st < n_rem_strips:
++                u = (
++                    kv_bufs.at[buf, pl.ds(chunk_tok_off + r0, 32)]
++                    .bitcast(jnp.uint32)
++                    .reshape(32, width)[:, :head_dim]
++                )
++                k_s = pltpu.bitcast(u << 16, jnp.float32).astype(jnp.bfloat16)
++                v_s = pltpu.bitcast(u & jnp.uint32(0xFFFF0000), jnp.float32).astype(
++                    jnp.bfloat16
++                )
++                tok_ok = (
++                    page_tok_base + chunk_tok_off + r0 + strip_iota_32
++                ) <= tile_max_p
++                k_vmem[pl.ds(r0, 32), :] = jnp.where(tok_ok, k_s, jnp.bfloat16(0.0))
++                v_vmem[pl.ds(r0, 32), :] = jnp.where(tok_ok, v_s, jnp.bfloat16(0.0))
++            else:
++                k_vmem[pl.ds(r0, 32), :] = jnp.zeros((32, head_dim), jnp.bfloat16)
++                v_vmem[pl.ds(r0, 32), :] = jnp.zeros((32, head_dim), jnp.bfloat16)
++
++    def _attend_sub_gqa(s, mask_32):
++        # GQA head-folded (128, 256) x (128, 256)^T = 100% 128x128 MXU!
++        mask_128 = jnp.tile(mask_32, (4, 1))
++        logits = (
++            lax.dot_general(
++                q_ref[s],
++                k_vmem[...],
++                (((1,), (1,)), ((), ())),
++                preferred_element_type=jnp.float32,
++            )
++            * score_scale
++        )
++        logits = jnp.where(mask_128, logits, _MASK_NEG)
++        m_prev = m_acc[s]
++        m_curr = jnp.broadcast_to(jnp.max(logits, axis=1, keepdims=True), (128, 128))
++        m_next = jnp.maximum(m_prev, m_curr)
++        alpha = jnp.exp(m_prev - m_next)
++        p = jnp.where(mask_128, jnp.exp(logits - m_next), 0.0)
++        l_acc[s] = l_acc[s] * alpha + jnp.broadcast_to(
++            jnp.sum(p, axis=1, keepdims=True), (128, 128)
++        )
++        m_acc[s] = m_next
++        p_bf16 = p.astype(jnp.bfloat16)
++        # Update o_acc in 128-col halves to keep peak VREGs <= 48 (< 64 on v5p)!
++        for d in range(d_tiles):
++            d0 = d * 128
++            o_d = lax.dot_general(
++                p_bf16,
++                v_vmem[:, pl.ds(d0, 128)],
++                (((1,), (0,)), ((), ())),
++                preferred_element_type=jnp.float32,
++            )
++            o_acc[s, :, pl.ds(d0, 128)] = o_acc[s, :, pl.ds(d0, 128)] * alpha + o_d
++
++    @pl.when(n_kv_pages > 0)
++    def _attend_pages():
++        p0 = req_bt_smem[0]
++        pltpu.make_async_copy(
++            main_pool_hbm.at[pl.ds(p0 * page_tokens, page_tokens)],
++            kv_bufs.at[0],
++            kv_sems.at[0],
++        ).start()
++
++        def _page_step(lp, _):
++            buf = lp & 1
++            nxt = buf ^ 1
++
++            @pl.when(lp + 1 < n_kv_pages)
++            def _pref():
++                pn = req_bt_smem[lp + 1]
++                pltpu.make_async_copy(
++                    main_pool_hbm.at[pl.ds(pn * page_tokens, page_tokens)],
++                    kv_bufs.at[nxt],
++                    kv_sems.at[nxt],
++                ).start()
++
++            pltpu.make_async_copy(
++                main_pool_hbm.at[pl.ds(0, page_tokens)],
++                kv_bufs.at[buf],
++                kv_sems.at[buf],
++            ).wait()
++
++            page_tok_base = lp * page_tokens
++            lp_safe = jnp.minimum(lp, max_pages - 1)
++            bids_main = lp * blocks_per_page + col_32_128
++
++            # 4 full 128-token chunks (blocks 0..127 of page lp)
++            u32_chunks = (
++                kv_bufs.at[buf, pl.ds(0, n_full_chunks * 128)]
++                .bitcast(jnp.uint32)
++                .reshape(n_full_chunks, 4, 32, width)
++            )
++
++            def _chunk_step(c, _):
++                chunk_tok_base = page_tok_base + c * 128
++                tok_pos = chunk_tok_base + col_32_128
++                _unpack_128_chunk(u32_chunks, c, page_tok_base)
++                exp_c = expand_main_ref[c]
++
++                def _sub_step(s, _):
++                    keys = scores_main_vmem[lp_safe, s]
++                    tau = tau_vmem[s]
++                    ccut = col_cut_vmem[s]
++                    sel_blk = (keys > tau) | (
++                        (keys == tau) & (keys >= 0) & (bids_main < ccut)
++                    )
++                    sel_bf16 = jnp.where(
++                        lp < n_idx_pages, _b2f(sel_blk), jnp.float32(0.0)
++                    ).astype(exp_c.dtype)
++                    sel_tok = (
++                        lax.dot_general(
++                            sel_bf16,
++                            exp_c,
++                            (((1,), (0,)), ((), ())),
++                            preferred_element_type=jnp.float32,
++                        )
++                        > 0.5
++                    )
++                    pos_s = pos_ref[s]
++                    tail_lo_s = vis_ref[s] * ratio
++                    is_tail = (tok_pos >= tail_lo_s) & (tok_pos <= pos_s)
++                    mask_32 = sel_tok | is_tail
++                    _attend_sub_gqa(s, mask_32)
++                    return None
++
++                lax.fori_loop(0, n_sub, _sub_step, None)
++                return None
++
++            lax.fori_loop(0, n_full_chunks, _chunk_step, None)
++
++            # Remainder 32 tokens (blocks 128..135 of page lp)
++            if rem_toks > 0:
++                chunk_off = n_full_chunks * 128
++                chunk_tok_base = page_tok_base + chunk_off
++                tok_pos = chunk_tok_base + col_32_128
++                in_rem = col_32_128 < rem_toks
++                _unpack_rem_chunk(buf, chunk_off, page_tok_base)
++                tg = lp // pages_per_tg
++                slot = lp % pages_per_tg
++                tg_safe = jnp.minimum(tg, max_tg - 1)
++                exp_t = expand_tail_ref[slot]
++                slot_in_tg = col_32_128 // tail_b
++                off_in_tail = col_32_128 % tail_b
++                lp_col = tg * pages_per_tg + slot_in_tg
++                bids_tail = lp_col * blocks_per_page + 128 + off_in_tail
++
++                def _sub_rem_step(s, _):
++                    keys = scores_tail_vmem[tg_safe, s]
++                    tau = tau_vmem[s]
++                    ccut = col_cut_vmem[s]
++                    sel_blk = (keys > tau) | (
++                        (keys == tau) & (keys >= 0) & (bids_tail < ccut)
++                    )
++                    sel_bf16 = jnp.where(
++                        lp < n_idx_pages, _b2f(sel_blk), jnp.float32(0.0)
++                    ).astype(exp_t.dtype)
++                    sel_tok = (
++                        lax.dot_general(
++                            sel_bf16,
++                            exp_t,
++                            (((1,), (0,)), ((), ())),
++                            preferred_element_type=jnp.float32,
++                        )
++                        > 0.5
++                    )
++                    pos_s = pos_ref[s]
++                    tail_lo_s = vis_ref[s] * ratio
++                    is_tail = (tok_pos >= tail_lo_s) & (tok_pos <= pos_s)
++                    mask_32 = in_rem & (sel_tok | is_tail)
++                    _attend_sub_gqa(s, mask_32)
++                    return None
++
++                lax.fori_loop(0, n_sub, _sub_rem_step, None)
++
++            return None
++
++        lax.fori_loop(0, n_kv_pages, _page_step, None)
++
++    def _store_sub(s, _):
++        l_safe = jnp.where(l_acc[s] == 0.0, 1.0, l_acc[s])
++        inv_l = v_scale / l_safe
++        for d in range(d_tiles):
++            d0 = d * 128
++            out_ref[s, :, pl.ds(d0, 128)] = (
++                o_acc[s, :, pl.ds(d0, 128)] * inv_l
++            ).astype(out_ref.dtype)
++        return None
++
++    lax.fori_loop(0, n_sub, _store_sub, None)
++
++
++def _pallas_prefill_fused(
++    q: jax.Array,
++    index_q: jax.Array,
++    positions: jax.Array,
++    valid: jax.Array,
++    req_bt: jax.Array,
++    main_pool_flat: jax.Array,
++    index_pool_flat: jax.Array,
++    kv_scales: jax.Array,
++    *,
++    max_pages: int,
++    page_tokens: int,
++    blocks_per_page: int,
++    ratio: int,
++    topk_blocks: int,
++    scale: float,
++) -> jax.Array:
++    num_tokens, h_q, head_dim = q.shape
++    h_idx = index_q.shape[1]
++    index_head_dim = index_q.shape[2]
++    width = main_pool_flat.shape[-1]
++
++    # Pick B_q=128 whenever legal and within 44 MiB scores VMEM, else B_q=64.
++    bq = (
++        _PREFILL_BQ_HI
++        if (
++            num_tokens >= _PREFILL_BQ_HI
++            and num_tokens % _PREFILL_BQ_HI == 0
++            and max_pages * _PREFILL_BQ_HI * 128 * 4 <= 40 * 1024 * 1024
++        )
++        else _PREFILL_BQ_LO
++    )
++    n_tiles = num_tokens // bq
++    n_sub = bq // 32
++
++    max_pos_all = jnp.max(jnp.where(valid, positions, 0))
++    max_vis_all = (max_pos_all + 1) // ratio
++    num_idx_pages_all = jnp.minimum(
++        (max_vis_all + blocks_per_page - 1) // blocks_per_page, max_pages
++    )
++
++    pk_main, pk_tail, tail_b, pages_per_tg = _pallas_extract_pooled_keys_split(
++        index_pool_flat,
++        req_bt,
++        num_idx_pages_all,
++        max_pages=max_pages,
++        page_tokens=page_tokens,
++        blocks_per_page=blocks_per_page,
++        dtype=q.dtype,
++    )
++    max_tg = pk_tail.shape[0]
++
++    # Pre-fold GQA heads: [T, 4, D] -> [n_tiles, n_sub, 32, 4, D] -> [n_tiles, n_sub, 128, D]
++    q_tiled = (
++        q.reshape(n_tiles, n_sub, 32, h_q, head_dim)
++        .transpose(0, 1, 3, 2, 4)
++        .reshape(n_tiles, n_sub, h_q * 32, head_dim)
++    )
++    iq_tiled = (
++        index_q.reshape(n_tiles, n_sub, 32, h_idx, index_head_dim)
++        .transpose(0, 1, 3, 2, 4)
++        .reshape(n_tiles, n_sub, h_idx * 32, index_head_dim)
++    )
++    pos_tiled = jnp.broadcast_to(
++        positions.reshape(n_tiles, n_sub, 32, 1), (n_tiles, n_sub, 32, 128)
++    )
++    vis_tiled = jnp.broadcast_to(
++        ((positions + 1) // ratio).reshape(n_tiles, n_sub, 32, 1),
++        (n_tiles, n_sub, 32, 128),
++    )
++    tile_max_pos = jnp.max(
++        jnp.where(valid, positions, 0).reshape(n_tiles, bq), axis=1
++    ).astype(jnp.int32)
++
++    expand_main = _make_expand_main_4(q.dtype)
++    expand_tail = (
++        _make_expand_tail(pages_per_tg, tail_b, ratio, q.dtype)
++        if tail_b > 0
++        else jnp.zeros((1, 128, 128), q.dtype)
++    )
++
++    strided_2core = n_tiles >= 2 and (n_tiles % 2 == 0)
++    if strided_2core:
++        grid = (2, n_tiles // 2)
++        dim_sem = ("parallel", "arbitrary")
++        t_map = lambda c, i, *_: (i * 2 + c, 0, 0, 0)
++    else:
++        grid = (n_tiles,)
++        dim_sem = ("parallel",)
++        t_map = lambda g, *_: (g, 0, 0, 0)
++
++    body = functools.partial(
++        _prefill_fused_kernel,
++        n_sub=n_sub,
++        h_q=h_q,
++        h_idx=h_idx,
++        head_dim=head_dim,
++        max_pages=max_pages,
++        max_tg=max_tg,
++        page_tokens=page_tokens,
++        blocks_per_page=blocks_per_page,
++        tail_b=tail_b,
++        pages_per_tg=pages_per_tg,
++        ratio=ratio,
++        topk_blocks=topk_blocks,
++        scale=scale,
++        inv_sqrt_d=1.0 / math.sqrt(index_head_dim),
++        strided_2core=strided_2core,
++    )
++    scores_bytes = (max_pages + max_tg) * n_sub * 32 * 128 * 4
++    vmem_lim = _vmem_limit_bytes(scores_bytes + 8 * 1024 * 1024)
++
++    out_tiled = pl.pallas_call(
++        body,
++        out_shape=jax.ShapeDtypeStruct(q_tiled.shape, q_tiled.dtype),
++        grid_spec=pltpu.PrefetchScalarGridSpec(
++            num_scalar_prefetch=3,
++            in_specs=[
++                pl.BlockSpec((None, n_sub, 32, 128), t_map),
++                pl.BlockSpec((None, n_sub, 32, 128), t_map),
++                pl.BlockSpec((None, n_sub, 128, index_head_dim), t_map),
++                pl.BlockSpec((None, n_sub, 128, head_dim), t_map),
++                pl.BlockSpec((4, 128, 128), lambda *_: (0, 0, 0)),
++                pl.BlockSpec((expand_tail.shape[0], 128, 128), lambda *_: (0, 0, 0)),
++                pl.BlockSpec(memory_space=pltpu.MemorySpace.HBM),
++                pl.BlockSpec(memory_space=pltpu.MemorySpace.HBM),
++                pl.BlockSpec(memory_space=pltpu.MemorySpace.HBM),
++            ],
++            out_specs=pl.BlockSpec((None, n_sub, 128, head_dim), t_map),
++            scratch_shapes=[
++                pltpu.VMEM((2, 128, 128), q.dtype),
++                pltpu.SemaphoreType.DMA((2,)),
++                pltpu.VMEM((max_pages, n_sub, 32, 128), jnp.int32),
++                pltpu.VMEM((max_tg, n_sub, 32, 128), jnp.int32),
++                pltpu.VMEM((n_sub, 32, 128), jnp.int32),
++                pltpu.VMEM((n_sub, 32, 128), jnp.int32),
++                pltpu.VMEM((n_sub, 32, 128), jnp.int32),
++                pltpu.VMEM((n_sub, 32, 128), jnp.int32),
++                pltpu.VMEM((2, page_tokens, 1, 2, width), main_pool_flat.dtype),
++                pltpu.SemaphoreType.DMA((2,)),
++                pltpu.VMEM((128, head_dim), jnp.bfloat16),
++                pltpu.VMEM((128, head_dim), jnp.bfloat16),
++                pltpu.VMEM((n_sub, 128, head_dim), jnp.float32),
++                pltpu.VMEM((n_sub, 128, 128), jnp.float32),
++                pltpu.VMEM((n_sub, 128, 128), jnp.float32),
++            ],
++            grid=grid,
++        ),
++        compiler_params=pltpu.CompilerParams(
++            dimension_semantics=dim_sem,
++            vmem_limit_bytes=vmem_lim,
++        ),
++        name="qsa_prefill_fused",
++    )(
++        req_bt,
++        tile_max_pos,
++        kv_scales,
++        pos_tiled,
++        vis_tiled,
++        iq_tiled,
++        q_tiled,
++        expand_main,
++        expand_tail,
++        pk_main,
++        pk_tail,
++        main_pool_flat,
++    )
++    return (
++        out_tiled.reshape(n_tiles, n_sub, h_q, 32, head_dim)
++        .transpose(0, 1, 3, 2, 4)
++        .reshape(num_tokens, h_q, head_dim)
++    )
++
++
++# ===========================================================================
++# Decode: 8-Sublane Register-Only Unpack + Pipelined VMEM-to-SMEM + Smart BS2
++# ===========================================================================
++
++
++def _decode_fused_kernel(
++    bt_smem,
++    req_smem,
++    pos_smem,
++    sparse_smem,
++    kv_scales_smem,
++    iq_ref,          # [8, 128] bf16
++    q_ref,           # [8, D] bf16
++    pow2_ref,        # [256, 128] bf16
++    index_pool_hbm,  # [total_slots, 1, 2, W] bf16
++    main_pool_hbm,   # [total_slots, 1, 2, W] bf16
++    out_ref,         # [8, D] bf16
++    page_bufs,       # [2, page_tokens, 1, 2, W] bf16
++    page_sems,       # DMA((2,))
++    scores_vmem,     # [max_pg, 8, 256] i32
++    packed_all_vmem, # [max_pg, 8, 128] i32 (pipelined VMEM->SMEM!)
++    pg_all_smem,     # SMEM [max_pg, 8, 128] i32
++    slots_smem,      # SMEM [topk_blocks] i32
++    cnt_smem,        # SMEM [2] i32 (cnt, col_cut)
++    meta_sem,        # DMA
++    kv_bufs,         # [2, 128, 1, 2, W] bf16
++    kv_sems,         # DMA((2,))
++    tail_buf,        # [32, 1, 2, W] bf16
++    tail_sem,        # DMA
++    o_acc_vmem,      # [8, D] f32
++    m_acc_vmem,      # [8, 128] f32
++    l_acc_vmem,      # [8, 128] f32
++    *,
++    head_dim: int,
++    d_tiles: int,
++    max_pages: int,
++    max_pg: int,
++    page_tokens: int,
++    blocks_per_page: int,
++    max_blocks: int,
++    ratio: int,
++    topk_blocks: int,
++    scale: float,
++    inv_sqrt_d: float,
++    strided_2core: bool,
++):
++    if strided_2core:
++        t = pl.program_id(1) * 2 + pl.program_id(0)
++    else:
++        t = pl.program_id(0)
++
++    width = main_pool_hbm.shape[-1]
++    lane_tiles = width // 128
++    out_ref[...] = jnp.zeros(out_ref.shape, out_ref.dtype)
+ 
+-import jax
+-import jax.numpy as jnp
++    @pl.when(sparse_smem[t] != 0)
++    def _run():
++        req = req_smem[t]
++        pos = pos_smem[t]
++        vis_b = (pos + 1) // ratio
++        n_pages = (vis_b + blocks_per_page - 1) // blocks_per_page
++        n_pg = (n_pages + 7) // 8
++        words_per_page = (blocks_per_page + 15) // 16
+ 
+-# Chunk sizes bounding HBM/VMEM peak during tiled sparse attention.
+-SPARSE_TOKEN_BATCH = 64
+-_SPARSE_ATTN_BATCH = 8
+-SPARSE_BLOCK_TILE = 4096
++        iq_8 = iq_ref[...]
++        pow2 = pow2_ref[...]
++        col_256 = lax.broadcasted_iota(jnp.int32, (8, 256), 1)
++        row_8 = lax.broadcasted_iota(jnp.int32, (8, 256), 0)
+ 
+-_FP8_MAX = float(jnp.finfo(jnp.float8_e4m3fn).max)
+-_RAW_KEY_HEAD = 0
+-_POOLED_KEY_HEAD = 1
+-_Q_NDIM = 3
+-_COS_SIN_NDIM = 2
+-_POOL_NDIM = 5
++        # Phase 1: Double-buffered whole-page pooled-key scoring
++        p0 = bt_smem[req, 0]
++        pltpu.make_async_copy(
++            index_pool_hbm.at[pl.ds(p0 * page_tokens, page_tokens)],
++            page_bufs.at[0],
++            page_sems.at[0],
++        ).start()
++
++        def _pg_score(pg, max_key_scalar):
++            scores_vmem[pg] = jnp.full((8, 256), _KEY_NEG_INF, jnp.int32)
++
++            def _j_step(j, __):
++                lp = pg * 8 + j
++                buf = lp & 1
++                nxt_buf = buf ^ 1
++
++                @pl.when(lp < n_pages)
++                def _do_lp():
++                    @pl.when(lp + 1 < n_pages)
++                    def _pref():
++                        pn = bt_smem[req, lp + 1]
++                        pltpu.make_async_copy(
++                            index_pool_hbm.at[pl.ds(pn * page_tokens, page_tokens)],
++                            page_bufs.at[nxt_buf],
++                            page_sems.at[nxt_buf],
++                        ).start()
++
++                    pltpu.make_async_copy(
++                        index_pool_hbm.at[pl.ds(0, page_tokens)],
++                        page_bufs.at[buf],
++                        page_sems.at[buf],
++                    ).wait()
++
++                    u32_flat = (
++                        page_bufs.at[buf]
++                        .bitcast(jnp.uint32)
++                        .reshape(page_tokens * lane_tiles, 128)
++                    )
++                    vals = u32_flat[
++                        pl.ds(3 * lane_tiles, blocks_per_page, 4 * lane_tiles), :
++                    ]
++                    pk = pltpu.bitcast(
++                        vals & jnp.uint32(0xFFFF0000), jnp.float32
++                    ).astype(jnp.bfloat16)
++                    if blocks_per_page < 256:
++                        pk = jnp.pad(pk, ((0, 256 - blocks_per_page), (0, 0)))
++                    dots = lax.dot_general(
++                        iq_8,
++                        pk,
++                        (((1,), (1,)), ((), ())),
++                        preferred_element_type=jnp.float32,
++                    )
++                    sc_8 = jnp.broadcast_to(
++                        jnp.sum(jnp.maximum(dots, 0.0), axis=0, keepdims=True)
++                        * inv_sqrt_d,
++                        (8, 256),
++                    )
++                    sc_8 = jnp.minimum(sc_8, jnp.float32(3.4e38))
++                    bids_8 = lp * blocks_per_page + col_256
++                    v_mask_8 = (col_256 < blocks_per_page) & (bids_8 < vis_b)
++                    row_keys_8 = jnp.where(
++                        v_mask_8, _monotone_key(sc_8), jnp.int32(_KEY_NEG_INF)
++                    )
++                    scores_vmem[pg] = jnp.where(row_8 == j, row_keys_8, scores_vmem[pg])
++
++                return None
++
++            lax.fori_loop(0, 8, _j_step, None)
++            return jnp.maximum(max_key_scalar, jnp.max(scores_vmem[pg], axis=None))
++
++        hi_k = lax.fori_loop(0, n_pg, _pg_score, jnp.int32(0))
++        topk_f = jnp.float32(topk_blocks)
++
++        # Phase 2: Exact 2-Probe Smart BS2 via dynamic fori_loop (~24 compares vs 51 in BS4!)
++        def _count_gt(thr):
++            def _acc(pg, c):
++                return c + _b2f(scores_vmem[pg] > thr)
++
++            cv = lax.fori_loop(0, n_pg, _acc, jnp.zeros((8, 256), jnp.float32))
++            return jnp.sum(cv, axis=None)
++
++        p1 = jnp.maximum(hi_k - jnp.int32(_BS_SPAN1), jnp.int32(-1))
++        p2 = jnp.maximum(hi_k - jnp.int32(_BS_SPAN2), jnp.int32(-1))
++        z2 = jnp.zeros((8, 256), jnp.float32)
++
++        def _acc_2(pg, carry):
++            a1, a2 = carry
++            k = scores_vmem[pg]
++            return (a1 + _b2f(k > p1), a2 + _b2f(k > p2))
++
++        c1_v, c2_v = lax.fori_loop(0, n_pg, _acc_2, (z2, z2))
++        ge1 = jnp.sum(c1_v, axis=None) >= topk_f
++        ge2 = jnp.sum(c2_v, axis=None) >= topk_f
++        lo_k = jnp.where(ge1, p1, jnp.where(ge2, p2, jnp.int32(-1)))
++        hi_k = jnp.where(ge1, hi_k, jnp.where(ge2, p1, p2))
++        span = hi_k - lo_k
++        n_bs = jnp.where(
++            span <= 1,
++            jnp.int32(0),
++            jnp.where(
++                span <= jnp.int32(_BS_SPAN1),
++                jnp.int32(23),
++                jnp.where(span <= jnp.int32(0x01000000), jnp.int32(24), jnp.int32(31)),
++            ),
++        )
++
++        def _bs_step(_, st):
++            lo, hi = st
++            mid = lo + ((hi - lo) >> 1)
++            ge = _count_gt(mid) >= topk_f
++            return (jnp.where(ge, mid, lo), jnp.where(ge, hi, mid))
++
++        _, tau = lax.fori_loop(0, n_bs, _bs_step, (lo_k, hi_k))
++
++        def _cnt_st(pg, carry):
++            ns, nt = carry
++            k = scores_vmem[pg]
++            return (ns + _b2f(k > tau), nt + _b2f((k == tau) & (k >= 0)))
++
++        z = jnp.zeros((8, 256), jnp.float32)
++        ns_v, nt_v = lax.fori_loop(0, n_pg, _cnt_st, (z, z))
++        n_strict_f = jnp.sum(ns_v, axis=None)
++        n_ties_f = jnp.sum(nt_v, axis=None)
++        need_f = topk_f - n_strict_f
++        max_blk_id = n_pages * blocks_per_page
++        cnt_smem[1] = max_blk_id + 1
++
++        @pl.when(n_strict_f + n_ties_f > topk_f)
++        def _find_cut():
++            def _cbs(_, st):
++                lo_c, hi_c = st
++                mid_c = lo_c + ((hi_c - lo_c) >> 1)
++
++                def _ct(pg, acc):
++                    k = scores_vmem[pg]
++                    bids = (pg * 8 + row_8) * blocks_per_page + col_256
++                    return acc + _b2f((k == tau) & (k >= 0) & (bids < mid_c))
++
++                tc = lax.fori_loop(0, n_pg, _ct, jnp.zeros((8, 256), jnp.float32))
++                ge = jnp.sum(tc, axis=None) >= need_f
++                return (jnp.where(ge, lo_c, mid_c), jnp.where(ge, mid_c, hi_c))
++
++            _, cut = lax.fori_loop(0, 16, _cbs, (jnp.int32(0), max_blk_id))
++            cnt_smem[1] = cut
++
++        col_cut = cnt_smem[1]
++
++        # Phase 3: Pipelined MXU bitpack + ALL VMEM->SMEM DMAs in flight before 1 drain!
++        def _pack_start(pg, _):
++            keys = scores_vmem[pg]
++            bids = (pg * 8 + row_8) * blocks_per_page + col_256
++            sel = (keys > tau) | ((keys == tau) & (keys >= 0) & (bids < col_cut))
++            packed_f32 = lax.dot_general(
++                _b2bf16(sel, pow2.dtype),
++                pow2,
++                (((1,), (0,)), ((), ())),
++                preferred_element_type=jnp.float32,
++            )
++            packed_all_vmem[pg] = packed_f32.astype(jnp.int32)
++            pltpu.make_async_copy(
++                packed_all_vmem.at[pg], pg_all_smem.at[pg], meta_sem
++            ).start()
++            return None
++
++        lax.fori_loop(0, n_pg, _pack_start, None)
++
++        def _drain_v2s(pg, _):
++            pltpu.make_async_copy(
++                packed_all_vmem.at[0], pg_all_smem.at[0], meta_sem
++            ).wait()
++            return None
++
++        lax.fori_loop(0, n_pg, _drain_v2s, None)
++
++        cnt_smem[0] = jnp.int32(0)
++
++        def _scan_pg(pg, _):
++            def _ex_page(j, _):
++                lp = pg * 8 + j
++
++                @pl.when(lp < n_pages)
++                def _do_p():
++                    p_base = bt_smem[req, lp] * page_tokens
++
++                    def _ex_word(g, _):
++                        w = pg_all_smem[pg, j, g]
++
++                        @pl.when(w != 0)
++                        def _scan():
++                            def _nib(nb, _):
++                                @pl.when(((w >> (nb * 4)) & 0xF) != 0)
++                                def _do_nb():
++                                    def _bit(b, _):
++                                        bit_idx = nb * 4 + b
++
++                                        @pl.when((w & (1 << bit_idx)) != 0)
++                                        def _rec():
++                                            c = cnt_smem[0]
++                                            bo = g * 16 + bit_idx
++                                            slots_smem[
++                                                jnp.minimum(c, topk_blocks - 1)
++                                            ] = (p_base + bo * ratio)
++                                            cnt_smem[0] = c + 1
++
++                                        return None
++
++                                    lax.fori_loop(0, 4, _bit, None)
++
++                                return None
++
++                            lax.fori_loop(0, 4, _nib, None)
++
++                        return None
++
++                    lax.fori_loop(0, words_per_page, _ex_word, None)
++
++                return None
++
++            lax.fori_loop(0, 8, _ex_page, None)
++            return None
++
++        lax.fori_loop(0, n_pg, _scan_pg, None)
++
++        # Phase 4: 8-Sublane Register-Only KV Unpack (0 k_vmem/v_vmem!) + exp2!
++        blks_per_tile = 32
++        toks_per_tile = blks_per_tile * ratio  # 128
++        n_tiles = topk_blocks // blks_per_tile  # 16
++        n_tail = (pos + 1) % ratio
++
++        def _start_tile(tile_idx, buf):
++            base = tile_idx * blks_per_tile
++
++            def _issue(idx, _):
++                src_off = slots_smem[base + idx]
++                pltpu.make_async_copy(
++                    main_pool_hbm.at[pl.ds(src_off, ratio)],
++                    kv_bufs.at[buf, pl.ds(idx * ratio, ratio)],
++                    kv_sems.at[buf],
++                ).start()
++                return None
++
++            lax.fori_loop(0, blks_per_tile, _issue, None)
++
++        def _wait_tile(buf):
++            pltpu.make_async_copy(
++                main_pool_hbm.at[pl.ds(0, toks_per_tile)],
++                kv_bufs.at[buf],
++                kv_sems.at[buf],
++            ).wait()
++
++        k_scale = kv_scales_smem[0]
++        v_scale = kv_scales_smem[1]
++        score_scale_log2e = scale * k_scale * _LOG2E
++
++        o_acc_vmem[...] = jnp.zeros((8, head_dim), jnp.float32)
++        m_acc_vmem[...] = jnp.full((8, 128), _MASK_NEG, jnp.float32)
++        l_acc_vmem[...] = jnp.zeros((8, 128), jnp.float32)
++
++        _start_tile(0, 0)
++
++        def _tile_step(tile_idx, _):
++            buf = tile_idx & 1
++            nxt_buf = buf ^ 1
++
++            @pl.when(tile_idx + 1 < n_tiles)
++            def _pref():
++                _start_tile(tile_idx + 1, nxt_buf)
++
++            @pl.when((tile_idx + 1 == n_tiles) & (n_tail > 0))
++            def _pref_tail():
++                b_tail = jnp.minimum(vis_b, max_blocks - 1)
++                tlp = b_tail // blocks_per_page
++                tbo = b_tail % blocks_per_page
++                tail_phys = bt_smem[req, tlp] * page_tokens + tbo * ratio
++                pltpu.make_async_copy(
++                    main_pool_hbm.at[pl.ds(tail_phys, ratio)],
++                    tail_buf.at[pl.ds(0, ratio)],
++                    tail_sem,
++                ).start()
++
++            _wait_tile(buf)
++
++            # 100% 8-sublane T(8,128) single-pass register unpack — ZERO VMEM stores!
++            u32_flat = (
++                kv_bufs.at[buf]
++                .bitcast(jnp.uint32)
++                .reshape(toks_per_tile * lane_tiles, 128)
++            )
++            logits = jnp.zeros((8, 128), jnp.float32)
++            v_list = []
++            for d in range(d_tiles):
++                d0 = d * 128
++                u_d = u32_flat[pl.ds(d, toks_per_tile, lane_tiles), :]
++                k_d = pltpu.bitcast(u_d << 16, jnp.float32).astype(jnp.bfloat16)
++                v_d = pltpu.bitcast(u_d & jnp.uint32(0xFFFF0000), jnp.float32).astype(
++                    jnp.bfloat16
++                )
++                logits = logits + lax.dot_general(
++                    q_ref[:, pl.ds(d0, 128)],
++                    k_d,
++                    (((1,), (1,)), ((), ())),
++                    preferred_element_type=jnp.float32,
++                )
++                v_list.append(v_d)
++
++            logits = logits * score_scale_log2e
++            m_c = m_acc_vmem[...]
++            l_c = l_acc_vmem[...]
++            m_curr = jnp.broadcast_to(jnp.max(logits, axis=1, keepdims=True), (8, 128))
++            m_next = jnp.maximum(m_c, m_curr)
++            alpha = jnp.exp2(m_c - m_next)
++            p = jnp.exp2(logits - m_next)
++            l_acc_vmem[...] = l_c * alpha + jnp.broadcast_to(
++                jnp.sum(p, axis=1, keepdims=True), (8, 128)
++            )
++            m_acc_vmem[...] = m_next
++            p_bf16 = p.astype(jnp.bfloat16)
++
++            for d in range(d_tiles):
++                d0 = d * 128
++                o_d = lax.dot_general(
++                    p_bf16,
++                    v_list[d],
++                    (((1,), (0,)), ((), ())),
++                    preferred_element_type=jnp.float32,
++                )
++                o_acc_vmem[:, pl.ds(d0, 128)] = (
++                    o_acc_vmem[:, pl.ds(d0, 128)] * alpha + o_d
++                )
++            return None
++
++        lax.fori_loop(0, n_tiles, _tile_step, None)
++
++        @pl.when(n_tail > 0)
++        def _do_tail():
++            pltpu.make_async_copy(
++                main_pool_hbm.at[pl.ds(0, ratio)],
++                tail_buf.at[pl.ds(0, ratio)],
++                tail_sem,
++            ).wait()
++            u32_t = tail_buf.bitcast(jnp.uint32).reshape(32 * lane_tiles, 128)
++            r_iota_32 = lax.broadcasted_iota(jnp.int32, (32, 128), 0)
++            valid_kv = r_iota_32 < n_tail
++            logits = jnp.zeros((8, 128), jnp.float32)
++            v_t_list = []
++            for d in range(d_tiles):
++                d0 = d * 128
++                u_d = u32_t[pl.ds(d, 32, lane_tiles), :]
++                k_d = jnp.where(
++                    valid_kv,
++                    pltpu.bitcast(u_d << 16, jnp.float32).astype(jnp.bfloat16),
++                    jnp.bfloat16(0.0),
++                )
++                v_d = jnp.where(
++                    valid_kv,
++                    pltpu.bitcast(u_d & jnp.uint32(0xFFFF0000), jnp.float32).astype(
++                        jnp.bfloat16
++                    ),
++                    jnp.bfloat16(0.0),
++                )
++                k_pad = jnp.pad(k_d, ((0, 96), (0, 0)))
++                v_pad = jnp.pad(v_d, ((0, 96), (0, 0)))
++                logits = logits + lax.dot_general(
++                    q_ref[:, pl.ds(d0, 128)],
++                    k_pad,
++                    (((1,), (1,)), ((), ())),
++                    preferred_element_type=jnp.float32,
++                )
++                v_t_list.append(v_pad)
++
++            c_iota = lax.broadcasted_iota(jnp.int32, (8, 128), 1)
++            t_mask = c_iota < n_tail
++            logits = jnp.where(t_mask, logits * score_scale_log2e, _MASK_NEG)
++            m_c = m_acc_vmem[...]
++            l_c = l_acc_vmem[...]
++            m_curr = jnp.broadcast_to(jnp.max(logits, axis=1, keepdims=True), (8, 128))
++            m_next = jnp.maximum(m_c, m_curr)
++            alpha = jnp.exp2(m_c - m_next)
++            p = jnp.where(t_mask, jnp.exp2(logits - m_next), 0.0)
++            l_acc_vmem[...] = l_c * alpha + jnp.broadcast_to(
++                jnp.sum(p, axis=1, keepdims=True), (8, 128)
++            )
++            m_acc_vmem[...] = m_next
++            p_bf16 = p.astype(jnp.bfloat16)
++            for d in range(d_tiles):
++                d0 = d * 128
++                o_d = lax.dot_general(
++                    p_bf16,
++                    v_t_list[d],
++                    (((1,), (0,)), ((), ())),
++                    preferred_element_type=jnp.float32,
++                )
++                o_acc_vmem[:, pl.ds(d0, 128)] = (
++                    o_acc_vmem[:, pl.ds(d0, 128)] * alpha + o_d
++                )
++
++        l_acc = l_acc_vmem[...]
++        l_safe = jnp.where(l_acc == 0.0, 1.0, l_acc)
++        inv_l = v_scale / l_safe
++        for d in range(d_tiles):
++            d0 = d * 128
++            out_ref[:, pl.ds(d0, 128)] = (
++                o_acc_vmem[:, pl.ds(d0, 128)] * inv_l
++            ).astype(out_ref.dtype)
++
++
++
++
++def _pallas_decode_qsa(
++    q: jax.Array,
++    index_q: jax.Array,
++    dense_out: jax.Array,
++    request: jax.Array,
++    positions: jax.Array,
++    sparse: jax.Array,
++    block_tables_2d: jax.Array,
++    main_pool_flat: jax.Array,
++    index_pool_flat: jax.Array,
++    kv_scales: jax.Array,
++    *,
++    page_tokens: int,
++    blocks_per_page: int,
++    ratio: int,
++    topk_blocks: int,
++    scale: float,
++) -> jax.Array:
++    num_tokens, h_q, head_dim = q.shape
++    h_idx = index_q.shape[1]
++    index_head_dim = index_q.shape[2]
++    max_pages = block_tables_2d.shape[1]
++    max_pg = (max_pages + 7) // 8
++    max_blocks = max_pages * blocks_per_page
++    width = main_pool_flat.shape[-1]
++    d_tiles = head_dim // 128
++
++    iq_pad = jnp.pad(index_q, ((0, 0), (0, 8 - h_idx), (0, 0))) if h_idx < 8 else index_q
++    q_pad = jnp.pad(q, ((0, 0), (0, 8 - h_q), (0, 0))) if h_q < 8 else q
++    pow2 = _make_pow2_mat_16(index_q.dtype)
++    inv_sqrt_d = 1.0 / math.sqrt(index_head_dim)
++    sparse_i32 = sparse.astype(jnp.int32)
++
++    strided_2core = num_tokens >= 2 and (num_tokens % 2 == 0)
++    if strided_2core:
++        grid = (2, num_tokens // 2)
++        dim_sem = ("parallel", "arbitrary")
++        tok_map = lambda c, i, *_: (i * 2 + c, 0, 0)
++    else:
++        grid = (num_tokens,)
++        dim_sem = ("parallel",)
++        tok_map = lambda t, *_: (t, 0, 0)
++
++    body = functools.partial(
++        _decode_fused_kernel,
++        head_dim=head_dim,
++        d_tiles=d_tiles,
++        max_pages=max_pages,
++        max_pg=max_pg,
++        page_tokens=page_tokens,
++        blocks_per_page=blocks_per_page,
++        max_blocks=max_blocks,
++        ratio=ratio,
++        topk_blocks=topk_blocks,
++        scale=scale,
++        inv_sqrt_d=inv_sqrt_d,
++        strided_2core=strided_2core,
++    )
++    out_pad = pl.pallas_call(
++        body,
++        out_shape=jax.ShapeDtypeStruct((num_tokens, 8, head_dim), q.dtype),
++        grid_spec=pltpu.PrefetchScalarGridSpec(
++            num_scalar_prefetch=5,
++            in_specs=[
++                pl.BlockSpec((None, 8, index_head_dim), tok_map),
++                pl.BlockSpec((None, 8, head_dim), tok_map),
++                pl.BlockSpec((256, 128), lambda *_: (0, 0)),
++                pl.BlockSpec(memory_space=pltpu.MemorySpace.HBM),
++                pl.BlockSpec(memory_space=pltpu.MemorySpace.HBM),
++            ],
++            out_specs=pl.BlockSpec((None, 8, head_dim), tok_map),
++            scratch_shapes=[
++                pltpu.VMEM((2, page_tokens, 1, 2, width), index_pool_flat.dtype),
++                pltpu.SemaphoreType.DMA((2,)),
++                pltpu.VMEM((max_pg, 8, 256), jnp.int32),
++                pltpu.VMEM((max_pg, 8, 128), jnp.int32),
++                pltpu.SMEM((max_pg, 8, 128), jnp.int32),
++                pltpu.SMEM((topk_blocks,), jnp.int32),
++                pltpu.SMEM((2,), jnp.int32),
++                pltpu.SemaphoreType.DMA,
++                pltpu.VMEM((2, 128, 1, 2, width), main_pool_flat.dtype),
++                pltpu.SemaphoreType.DMA((2,)),
++                pltpu.VMEM((32, 1, 2, width), main_pool_flat.dtype),
++                pltpu.SemaphoreType.DMA,
++                pltpu.VMEM((8, head_dim), jnp.float32),
++                pltpu.VMEM((8, 128), jnp.float32),
++                pltpu.VMEM((8, 128), jnp.float32),
++            ],
++            grid=grid,
++        ),
++        compiler_params=pltpu.CompilerParams(dimension_semantics=dim_sem),
++        name="qsa_decode_fused",
++    )(
++        block_tables_2d,
++        request,
++        positions,
++        sparse_i32,
++        kv_scales,
++        iq_pad,
++        q_pad,
++        pow2,
++        index_pool_flat,
++        main_pool_flat,
++    )
++    return jnp.where(sparse[:, None, None], out_pad[:, :h_q, :], dense_out)
++
++
++# ===========================================================================
++# Top-Level Entry Point + Exact General Fallback
++# ===========================================================================
+ 
+ 
+ def qsa_attention(
+@@ -57,7 +2088,6 @@ def qsa_attention(
+     token_batch: int = SPARSE_TOKEN_BATCH,
+     block_tile: int = SPARSE_BLOCK_TILE,
+ ) -> tuple[jax.Array, jax.Array]:
+-    """Plain-XLA QSA math; returns (output, updated index_pool)."""
+     num_tokens, num_heads, head_dim, index_head_dim = _validate_qsa_inputs(
+         q,
+         index_q,
+@@ -71,10 +2101,89 @@ def qsa_attention(
+     num_reqs = seq_lens.shape[0]
+     index_q = _rope(index_q, index_cos_sin)
+     request, chunk_pos, valid = _token_requests(query_start_loc, num_tokens)
+-    index_pool = _update_index_pool(
++
++    if main_pool.ndim != _POOL_NDIM or index_pool.ndim != _POOL_NDIM:
++        raise NotImplementedError(
++            f"Qwen4Exp QSA requires 5-D NHD pools, got {main_pool.shape}."
++        )
++    num_pages, page_tokens, groups, pack, width = main_pool.shape
++    blocks_per_page = page_tokens // compress_ratio
++    block_tables_2d = block_tables.reshape(num_reqs, -1)
++    max_pages = block_tables_2d.shape[1]
++
++    pallas_ok = (
++        main_pool.dtype == jnp.bfloat16
++        and index_pool.dtype == jnp.bfloat16
++        and q.dtype == jnp.bfloat16
++        and num_kv_heads == 1
++        and groups == 1
++        and pack == 2
++        and compress_ratio == 4
++        and head_dim % 128 == 0
++        and index_head_dim == 128
++        and width >= head_dim
++        and width % 128 == 0
++        and page_tokens % compress_ratio == 0
++        and blocks_per_page % 8 == 0
++        and blocks_per_page <= 256
++        and topk_blocks % 64 == 0
++        and topk_blocks >= 64
++        and num_heads <= 8
++        and index_q.shape[1] <= 8
++    )
++
++    if not pallas_ok:
++        index_pool = _update_index_pool_fallback(
++            index_pool,
++            block_tables,
++            num_reqs=num_reqs,
++            request=request,
++            chunk_pos=chunk_pos,
++            valid=valid,
++            positions=positions,
++            raw_keys=raw_keys,
++            pooled_cos_sin=pooled_cos_sin,
++            k_norm_weight=k_norm_weight,
++            num_kv_heads=num_kv_heads,
++            ratio=compress_ratio,
++            index_head_dim=index_head_dim,
++            norm_eps=norm_eps,
++        )
++        sparse = valid & (((positions + 1) // compress_ratio) > topk_blocks)
++        out = lax.cond(
++            jnp.any(sparse),
++            lambda: _run_sparse_attention_fallback(
++                q=q,
++                index_q=index_q,
++                dense_out=dense_out,
++                request=request,
++                positions=positions,
++                sparse=sparse,
++                block_tables=block_tables,
++                main_pool=main_pool,
++                index_pool=index_pool,
++                kv_scales=kv_scales,
++                num_reqs=num_reqs,
++                num_tokens=num_tokens,
++                num_heads=num_heads,
++                num_kv_heads=num_kv_heads,
++                head_dim=head_dim,
++                index_head_dim=index_head_dim,
++                ratio=compress_ratio,
++                topk_blocks=topk_blocks,
++                scale=scale,
++                token_batch=token_batch,
++                block_tile=block_tile,
++            ),
++            lambda: dense_out,
++        )
++        return out, index_pool
++
++    index_pool = _pallas_update_index_pool(
+         index_pool,
+-        block_tables,
++        block_tables_2d,
+         num_reqs=num_reqs,
++        query_start_loc=query_start_loc,
+         request=request,
+         chunk_pos=chunk_pos,
+         valid=valid,
+@@ -82,39 +2191,90 @@ def qsa_attention(
+         raw_keys=raw_keys,
+         pooled_cos_sin=pooled_cos_sin,
+         k_norm_weight=k_norm_weight,
+-        num_kv_heads=num_kv_heads,
+         ratio=compress_ratio,
+         index_head_dim=index_head_dim,
+         norm_eps=norm_eps,
+     )
++
+     sparse = valid & (((positions + 1) // compress_ratio) > topk_blocks)
+-    out = jax.lax.cond(
+-        jnp.any(sparse),
+-        lambda: _run_sparse_attention(
+-            q=q,
+-            index_q=index_q,
+-            dense_out=dense_out,
+-            request=request,
+-            positions=positions,
+-            sparse=sparse,
+-            block_tables=block_tables,
+-            main_pool=main_pool,
+-            index_pool=index_pool,
+-            kv_scales=kv_scales,
+-            num_reqs=num_reqs,
+-            num_tokens=num_tokens,
+-            num_heads=num_heads,
+-            num_kv_heads=num_kv_heads,
+-            head_dim=head_dim,
+-            index_head_dim=index_head_dim,
++    main_flat = main_pool.reshape(num_pages * page_tokens, 1, 2, width)
++    idx_flat = index_pool.reshape(num_pages * page_tokens, 1, 2, width)
++
++    tail_b = blocks_per_page - 128
++    prefill_fused_ok = (
++        num_tokens >= _PREFILL_BQ_LO
++        and num_tokens % _PREFILL_BQ_LO == 0
++        and num_heads == 4
++        and index_q.shape[1] == 4
++        and blocks_per_page >= 128
++        and (tail_b == 0 or (tail_b > 0 and tail_b % 8 == 0 and 128 % tail_b == 0))
++        and (page_tokens % 128 == 0 or (page_tokens % 128) % 8 == 0)
++    )
++
++    def _run_pallas_sparse() -> jax.Array:
++        if prefill_fused_ok:
++            single_req = query_start_loc[1] == query_start_loc[num_reqs]
++
++            def _prefill_single_req() -> jax.Array:
++                sp_out = _pallas_prefill_fused(
++                    q,
++                    index_q,
++                    positions,
++                    valid,
++                    block_tables_2d[0],
++                    main_flat,
++                    idx_flat,
++                    kv_scales,
++                    max_pages=max_pages,
++                    page_tokens=page_tokens,
++                    blocks_per_page=blocks_per_page,
++                    ratio=compress_ratio,
++                    topk_blocks=topk_blocks,
++                    scale=scale,
++                )
++                return jnp.where(sparse[:, None, None], sp_out, dense_out)
++
++            return lax.cond(
++                single_req,
++                _prefill_single_req,
++                lambda: _pallas_decode_qsa(
++                    q,
++                    index_q,
++                    dense_out,
++                    request,
++                    positions,
++                    sparse,
++                    block_tables_2d,
++                    main_flat,
++                    idx_flat,
++                    kv_scales,
++                    page_tokens=page_tokens,
++                    blocks_per_page=blocks_per_page,
++                    ratio=compress_ratio,
++                    topk_blocks=topk_blocks,
++                    scale=scale,
++                ),
++            )
++
++        return _pallas_decode_qsa(
++            q,
++            index_q,
++            dense_out,
++            request,
++            positions,
++            sparse,
++            block_tables_2d,
++            main_flat,
++            idx_flat,
++            kv_scales,
++            page_tokens=page_tokens,
++            blocks_per_page=blocks_per_page,
+             ratio=compress_ratio,
+             topk_blocks=topk_blocks,
+             scale=scale,
+-            token_batch=token_batch,
+-            block_tile=block_tile,
+-        ),
+-        lambda: dense_out,
+-    )
++        )
++
++    out = lax.cond(jnp.any(sparse), _run_pallas_sparse, lambda: dense_out)
+     return out, index_pool
+ 
+ 
+@@ -129,7 +2289,6 @@ def _validate_qsa_inputs(
+     *,
+     num_kv_heads: int,
+ ) -> tuple[int, int, int, int]:
+-    """Validates QSA tensor ranks/shapes and returns (T, H, D, index_D)."""
+     if q.ndim != _Q_NDIM or dense_out.shape != q.shape:
+         raise ValueError(
+             f"q and dense_out must have matching 3-D shapes [T, H, D], got "
+@@ -166,7 +2325,76 @@ def _validate_qsa_inputs(
+     return num_tokens, num_heads, head_dim, index_head_dim
+ 
+ 
+-def _update_index_pool(
++def _token_requests(
++    query_start_loc: jax.Array, num_tokens: int
++) -> tuple[jax.Array, jax.Array, jax.Array]:
++    num_reqs = query_start_loc.shape[0] - 1
++    tokens = jnp.arange(num_tokens, dtype=jnp.int32)
++    if num_reqs <= 128:
++        request = jnp.clip(
++            jnp.sum(
++                tokens[:, None] >= query_start_loc[1:][None, :],
++                axis=1,
++                dtype=jnp.int32,
++            ),
++            0,
++            num_reqs - 1,
++        )
++    else:
++        request = jnp.clip(
++            jnp.searchsorted(query_start_loc[1:], tokens, side="right"),
++            0,
++            num_reqs - 1,
++        ).astype(jnp.int32)
++    chunk_pos = tokens - query_start_loc[request]
++    valid = tokens < query_start_loc[num_reqs]
++    return request, chunk_pos, valid
++
++
++class _PagedRows:
++    def __init__(self, pool: jax.Array, block_tables: jax.Array, num_reqs: int) -> None:
++        if pool.ndim != _POOL_NDIM:
++            raise NotImplementedError(
++                f"Qwen4Exp QSA requires a 5-D NHD KV pool, got {pool.shape}."
++            )
++        self.pool = pool
++        self.page_tokens = pool.shape[1]
++        self.tables = block_tables.reshape(num_reqs, -1)
++        self.max_tokens = self.tables.shape[1] * self.page_tokens
++
++    def slots(self, request: jax.Array, position: jax.Array) -> jax.Array:
++        position = jnp.clip(position, 0, self.max_tokens - 1)
++        page = self.tables[request, position // self.page_tokens]
++        return page * self.page_tokens + position % self.page_tokens
++
++    def read(self, slots: jax.Array, heads: int | jax.Array, dim: int) -> jax.Array:
++        pool = self.pool
++        rows = pool.reshape(-1, *pool.shape[2:])[slots]
++        pack = pool.shape[3]
++        heads = jnp.asarray(heads)
++        return rows[..., heads // pack, heads % pack, :dim]
++
++
++def _write_index_rows_fallback(
++    pool: jax.Array,
++    slots: jax.Array,
++    keys: jax.Array,
++    values: jax.Array,
++    num_kv_heads: int,
++) -> jax.Array:
++    num_tokens, dim = keys.shape
++    groups, pack, width = pool.shape[2:]
++    kv = jnp.stack([keys, values], axis=1)
++    kv = jnp.tile(kv, (1, num_kv_heads, 1))
++    kv = jnp.pad(kv, ((0, 0), (0, groups * pack - 2 * num_kv_heads), (0, width - dim)))
++    if pool.dtype == jnp.float8_e4m3fn:
++        kv = jnp.clip(kv, -_FP8_MAX, _FP8_MAX)
++    kv = kv.astype(pool.dtype).reshape(num_tokens, groups, pack, width)
++    flat = pool.reshape(-1, groups, pack, width)
++    return flat.at[slots].set(kv).reshape(pool.shape)
++
++
++def _update_index_pool_fallback(
+     index_pool: jax.Array,
+     block_tables: jax.Array,
+     *,
+@@ -183,10 +2411,7 @@ def _update_index_pool(
+     index_head_dim: int,
+     norm_eps: float,
+ ) -> jax.Array:
+-    """Computes pooled block keys and writes raw + pooled rows into index_pool."""
+     index_rows = _PagedRows(index_pool, block_tables, num_reqs)
+-    # Pooled key of the block ending at each position: earlier raw keys come
+-    # from this chunk or from the cache if the block started in an earlier step.
+     cached = index_rows.read(
+         index_rows.slots(request[:, None], positions[:, None] - jnp.arange(1, ratio)),
+         _RAW_KEY_HEAD,
+@@ -200,17 +2425,15 @@ def _update_index_pool(
+         [raw_keys[:, None], jnp.where(in_chunk, shifted, cached)], axis=1
+     )
+     pooled = block.astype(jnp.float32).mean(axis=1).astype(raw_keys.dtype)
+-    pooled = _rope(
+-        _rms_norm(pooled, k_norm_weight, norm_eps),
+-        pooled_cos_sin,
+-    )
++    pooled = _rope(_rms_norm(pooled, k_norm_weight, norm_eps), pooled_cos_sin)
+     pooled = jnp.where(((positions + 1) % ratio == 0)[:, None], pooled, 0)
+-    # Padding tokens write into slot 0, the null block.
+     write_slots = jnp.where(valid, index_rows.slots(request, positions), 0)
+-    return _write_index_rows(index_pool, write_slots, raw_keys, pooled, num_kv_heads)
++    return _write_index_rows_fallback(
++        index_pool, write_slots, raw_keys, pooled, num_kv_heads
++    )
+ 
+ 
+-def _topk_for_req(
++def _topk_for_req_fallback(
+     updated_index: _PagedRows,
+     req: jax.Array,
+     visible: jax.Array,
+@@ -223,7 +2446,6 @@ def _topk_for_req(
+     matmul_dtype: jnp.dtype,
+     index_head_dim: int,
+ ) -> jax.Array:
+-    """Shared pooled-key scan over block tiles for M tokens of one request."""
+     iq_m = iq.astype(matmul_dtype)
+     max_visible = jnp.max(visible)
+     tile_offsets = jnp.arange(tile_size, dtype=jnp.int32)
+@@ -233,13 +2455,11 @@ def _topk_for_req(
+         jnp.zeros((iq.shape[0], topk_blocks), jnp.int32),
+     )
+ 
+-    def scan_tile(
+-        carry: tuple[jax.Array, jax.Array], tile_idx: jax.Array
+-    ) -> tuple[tuple[jax.Array, jax.Array], None]:
++    def scan_tile(carry, tile_idx):
+         best_scores, best_ids = carry
+         tile_start = tile_idx * tile_size
+ 
+-        def score_tile() -> tuple[jax.Array, jax.Array]:
++        def score_tile():
+             bids = tile_start + tile_offsets
+             keys = updated_index.read(
+                 updated_index.slots(req, bids * ratio + ratio - 1),
+@@ -248,31 +2468,24 @@ def _topk_for_req(
+             ).astype(matmul_dtype)
+             keys = jnp.where((bids < max_visible)[:, None], keys, 0)
+             dots = jnp.einsum(
+-                "mhd,bd->mhb",
+-                iq_m,
+-                keys,
+-                preferred_element_type=jnp.float32,
++                "mhd,bd->mhb", iq_m, keys, preferred_element_type=jnp.float32
+             )
+             scores = jnp.maximum(dots, 0.0).sum(axis=1) * inv_sqrt_d
+             scores = jnp.where(bids[None, :] < visible[:, None], scores, -jnp.inf)
+-            t_scores, t_local = jax.lax.top_k(scores, topk_blocks)
++            t_scores, t_local = lax.top_k(scores, topk_blocks)
+             all_scores = jnp.concatenate([best_scores, t_scores], axis=-1)
+             all_ids = jnp.concatenate([best_ids, tile_start + t_local], axis=-1)
+-            m_scores, m_idx = jax.lax.top_k(all_scores, topk_blocks)
++            m_scores, m_idx = lax.top_k(all_scores, topk_blocks)
+             return m_scores, jnp.take_along_axis(all_ids, m_idx, axis=-1)
+ 
+-        # Tiles past max(visible) are skipped without touching HBM.
+-        return (
+-            jax.lax.cond(tile_start < max_visible, score_tile, lambda: carry),
+-            None,
+-        )
++        return (lax.cond(tile_start < max_visible, score_tile, lambda: carry), None)
+ 
+-    (_, top), _ = jax.lax.scan(scan_tile, init, jnp.arange(num_tiles, dtype=jnp.int32))
++    (_, top), _ = lax.scan(scan_tile, init, jnp.arange(num_tiles, dtype=jnp.int32))
+     return top
+ 
+ 
+-def _attend_one(
+-    args: tuple[jax.Array, jax.Array, jax.Array, jax.Array],
++def _attend_one_fallback(
++    args,
+     *,
+     main_rows: _PagedRows,
+     kv_scales: jax.Array,
+@@ -283,7 +2496,6 @@ def _attend_one(
+     scale: float,
+     matmul_dtype: jnp.dtype,
+ ) -> jax.Array:
+-    """Computes sparse GQA attention for one token over selected blocks + tail."""
+     req, pos, top, qh = args
+     group = num_heads // num_kv_heads
+     k_heads = jnp.arange(num_kv_heads) * 2
+@@ -294,7 +2506,6 @@ def _attend_one(
+     slots = main_rows.slots(req, jnp.concatenate([selected, tail]))
+     k = main_rows.read(slots, k_heads, head_dim)
+     v = main_rows.read(slots, k_heads + 1, head_dim)
+-    # Zero masked tail slots so uninitialized fp8 NaNs cannot poison 0 * NaN.
+     k = jnp.where(
+         keep[:, None, None],
+         (k.astype(jnp.float32) * kv_scales[0]).astype(matmul_dtype),
+@@ -323,7 +2534,7 @@ def _pad_chunks(arr: jax.Array, *, chunk_size: int, pad: int) -> jax.Array:
+     return arr.reshape(-1, chunk_size, *arr.shape[1:])
+ 
+ 
+-def _run_sparse_attention(
++def _run_sparse_attention_fallback(
+     *,
+     q: jax.Array,
+     index_q: jax.Array,
+@@ -347,7 +2558,6 @@ def _run_sparse_attention(
+     token_batch: int,
+     block_tile: int,
+ ) -> jax.Array:
+-    """Chunked tiled sparse attention replacing dense_out where sparse is True."""
+     updated_index = _PagedRows(index_pool, block_tables, num_reqs)
+     main_rows = _PagedRows(main_pool, block_tables, num_reqs)
+     total_blocks = updated_index.max_tokens // ratio
+@@ -357,8 +2567,8 @@ def _run_sparse_attention(
+     chunk_size = min(num_tokens, token_batch)
+     pad = (-num_tokens) % chunk_size
+ 
+-    def topk(req: jax.Array, visible: jax.Array, iq: jax.Array) -> jax.Array:
+-        return _topk_for_req(
++    def topk(req, visible, iq):
++        return _topk_for_req_fallback(
+             updated_index,
+             req,
+             visible,
+@@ -371,10 +2581,8 @@ def _run_sparse_attention(
+             index_head_dim=index_head_dim,
+         )
+ 
+-    def attend(
+-        args: tuple[jax.Array, jax.Array, jax.Array, jax.Array],
+-    ) -> jax.Array:
+-        return _attend_one(
++    def attend(args):
++        return _attend_one_fallback(
+             args,
+             main_rows=main_rows,
+             kv_scales=kv_scales,
+@@ -386,45 +2594,37 @@ def _run_sparse_attention(
+             matmul_dtype=matmul_dtype,
+         )
+ 
+-    def one_tok(
+-        _: None,
+-        tok: tuple[jax.Array, jax.Array, jax.Array, jax.Array, jax.Array, jax.Array],
+-    ) -> tuple[None, jax.Array]:
++    def one_tok(_, tok):
+         req, pos, iq, qh, sp, dout = tok
+ 
+-        def compute() -> jax.Array:
++        def compute():
+             top = topk(req, ((pos + 1) // ratio)[None], iq[None])[0]
+             return attend((req, pos, top, qh)).astype(dense_out.dtype)
+ 
+-        return None, jax.lax.cond(sp, compute, lambda: dout)
++        return None, lax.cond(sp, compute, lambda: dout)
+ 
+-    def run_chunk(
+-        _: None,
+-        chunk: tuple[jax.Array, jax.Array, jax.Array, jax.Array, jax.Array, jax.Array],
+-    ) -> tuple[None, jax.Array]:
++    def run_chunk(_, chunk):
+         c_req, c_pos, c_iq, c_q, c_sp, c_dout = chunk
+ 
+-        def single_req() -> jax.Array:
++        def single_req():
+             top = topk(c_req[0], (c_pos + 1) // ratio, c_iq)
+-            c_out = jax.lax.map(
++            c_out = lax.map(
+                 attend,
+                 (c_req, c_pos, top, c_q),
+                 batch_size=min(chunk_size, _SPARSE_ATTN_BATCH),
+             )
+             return jnp.where(c_sp[:, None, None], c_out.astype(dense_out.dtype), c_dout)
+ 
+-        def per_token() -> jax.Array:
+-            _, out = jax.lax.scan(
+-                one_tok, None, (c_req, c_pos, c_iq, c_q, c_sp, c_dout)
+-            )
++        def per_token():
++            _, out = lax.scan(one_tok, None, (c_req, c_pos, c_iq, c_q, c_sp, c_dout))
+             return out
+ 
+-        def compute_chunk() -> jax.Array:
+-            return jax.lax.cond(jnp.all(c_req == c_req[0]), single_req, per_token)
++        def compute_chunk():
++            return lax.cond(jnp.all(c_req == c_req[0]), single_req, per_token)
+ 
+-        return None, jax.lax.cond(jnp.any(c_sp), compute_chunk, lambda: c_dout)
++        return None, lax.cond(jnp.any(c_sp), compute_chunk, lambda: c_dout)
+ 
+-    _, chunks_out = jax.lax.scan(
++    _, chunks_out = lax.scan(
+         run_chunk,
+         None,
+         (
+@@ -439,79 +2639,13 @@ def _run_sparse_attention(
+     return chunks_out.reshape(-1, num_heads, head_dim)[:num_tokens]
+ 
+ 
+-def _token_requests(
+-    query_start_loc: jax.Array, num_tokens: int
+-) -> tuple[jax.Array, jax.Array, jax.Array]:
+-    """Each token's request, its offset in the chunk, and whether it is real."""
+-    num_reqs = query_start_loc.shape[0] - 1
+-    tokens = jnp.arange(num_tokens, dtype=jnp.int32)
+-    request = jnp.clip(
+-        jnp.searchsorted(query_start_loc[1:], tokens, side="right"), 0, num_reqs - 1
+-    ).astype(jnp.int32)
+-    chunk_pos = tokens - query_start_loc[request]
+-    valid = tokens < query_start_loc[num_reqs]
+-    return request, chunk_pos, valid
+-
+-
+-class _PagedRows:
+-    """Token rows of an attention-shaped pool [pages, page, h2/pack, pack, D]."""
+-
+-    def __init__(self, pool: jax.Array, block_tables: jax.Array, num_reqs: int) -> None:
+-        if pool.ndim != _POOL_NDIM:
+-            raise NotImplementedError(
+-                f"Qwen4Exp QSA requires a 5-D NHD KV pool, got {pool.shape}."
+-            )
+-        self.pool = pool
+-        self.page_tokens = pool.shape[1]
+-        self.tables = block_tables.reshape(num_reqs, -1)
+-        self.max_tokens = self.tables.shape[1] * self.page_tokens
+-
+-    def slots(self, request: jax.Array, position: jax.Array) -> jax.Array:
+-        position = jnp.clip(position, 0, self.max_tokens - 1)
+-        page = self.tables[request, position // self.page_tokens]
+-        return page * self.page_tokens + position % self.page_tokens
+-
+-    def read(self, slots: jax.Array, heads: int | jax.Array, dim: int) -> jax.Array:
+-        """Rows [..., (heads,) dim] at ``slots``; K of kv head h is 2h, V is 2h + 1."""
+-        pool = self.pool
+-        rows = pool.reshape(-1, *pool.shape[2:])[slots]
+-        pack = pool.shape[3]
+-        heads = jnp.asarray(heads)
+-        return rows[..., heads // pack, heads % pack, :dim]
+-
+-
+-def _write_index_rows(
+-    pool: jax.Array,
+-    slots: jax.Array,
+-    keys: jax.Array,
+-    values: jax.Array,
+-    num_kv_heads: int,
+-) -> jax.Array:
+-    """Write K = keys (head 0), V = values (head 1) to every kv head at slots."""
+-    num_tokens, dim = keys.shape
+-    groups, pack, width = pool.shape[2:]
+-    kv = jnp.stack([keys, values], axis=1)
+-    kv = jnp.tile(kv, (1, num_kv_heads, 1))
+-    kv = jnp.pad(kv, ((0, 0), (0, groups * pack - 2 * num_kv_heads), (0, width - dim)))
+-    # TODO(QSA): normalize_kv_cache_specs_for_tpu forces Attention caches to the
+-    # global kv_cache_dtype, so index_pool inherits unscaled fp8 under fp8 KV.
+-    # Keep index keys natively bf16 once a dedicated compact index spec lands.
+-    if pool.dtype == jnp.float8_e4m3fn:
+-        kv = jnp.clip(kv, -_FP8_MAX, _FP8_MAX)
+-    kv = kv.astype(pool.dtype).reshape(num_tokens, groups, pack, width)
+-    flat = pool.reshape(-1, groups, pack, width)
+-    return flat.at[slots].set(kv).reshape(pool.shape)
+-
+-
+ def _rms_norm(x: jax.Array, weight: jax.Array, eps: float) -> jax.Array:
+-    """GemmaRMSNorm in fp32: x / rms(x) * (1 + weight)."""
+     x32 = x.astype(jnp.float32)
+-    x32 = x32 * jax.lax.rsqrt(jnp.mean(x32 * x32, axis=-1, keepdims=True) + eps)
++    x32 = x32 * lax.rsqrt(jnp.mean(x32 * x32, axis=-1, keepdims=True) + eps)
+     return (x32 * (1.0 + weight.astype(jnp.float32))).astype(x.dtype)
+ 
+ 
+ def _rope(x: jax.Array, cos_sin: jax.Array) -> jax.Array:
+-    """NeoX RoPE on the first ``cos_sin.shape[-1]`` dims using per-token rows."""
+     rotary_dim = cos_sin.shape[-1]
+     half = rotary_dim // 2
+     cs = cos_sin.astype(jnp.float32)

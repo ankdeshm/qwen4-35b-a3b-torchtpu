@@ -1,0 +1,79 @@
+{
+  "label": "iter6a_pallas_qsa_ple_tp4:pc_isl1536_p0_hr0_c16",
+  "engine": "vllm-torchtpu",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "num_chips": 4,
+  "api_mode": "completions",
+  "input_tokens_target": 1536,
+  "input_tokens_actual_mean": 1541.5,
+  "output_tokens_target": 256,
+  "output_tokens_actual_mean": 256,
+  "prefix_tokens": 0,
+  "prefix_ratio": 0.0,
+  "hit_request_rate": 0.0,
+  "num_prefix_groups": 0,
+  "ignore_eos": true,
+  "concurrency": 16,
+  "num_requests": 32,
+  "completed_requests": 32,
+  "failed_requests": 0,
+  "wall_time_s": 7.282,
+  "req_per_s": 4.394,
+  "input_tok_s": 6773.49,
+  "output_tok_s": 1124.91,
+  "total_tok_s": 7898.4,
+  "output_tok_s_per_chip": 281.23,
+  "output_tok_s_per_user": 81.36,
+  "ttft_ms": {
+    "p50": 541.77,
+    "p90": 902.85,
+    "p99": 903.11,
+    "mean": 571.55,
+    "min": 108.98,
+    "max": 903.13
+  },
+  "tpot_ms": {
+    "p50": 12.29,
+    "p90": 12.98,
+    "p99": 13.83,
+    "mean": 12.01
+  },
+  "itl_ms": {
+    "p50": 10.81,
+    "p90": 11.13,
+    "p99": 11.7,
+    "mean": 12.01
+  },
+  "e2e_ms": {
+    "p50": 3617.16,
+    "p90": 3785.82,
+    "p99": 3786.2,
+    "mean": 3633.24
+  },
+  "server_prefix_cache_hit_rate": 0.0,
+  "server_spec_accept_rate": null,
+  "server_metrics_delta": {
+    "vllm:kv_cache_usage_perc": 0.0,
+    "vllm:prefix_cache_queries_total": 49327.0,
+    "vllm:prefix_cache_queries_created": 0.0,
+    "vllm:prefix_cache_hits_total": 0.0,
+    "vllm:prefix_cache_hits_created": 0.0,
+    "vllm:external_prefix_cache_queries_total": 0.0,
+    "vllm:external_prefix_cache_queries_created": 0.0,
+    "vllm:external_prefix_cache_hits_total": 0.0,
+    "vllm:external_prefix_cache_hits_created": 0.0,
+    "vllm:num_preemptions_total": 0.0,
+    "vllm:num_preemptions_created": 0.0,
+    "vllm:prompt_tokens_total": 49327.0,
+    "vllm:generation_tokens_total": 8192.0,
+    "vllm:request_num_preemptions_bucket": 256.0,
+    "vllm:request_num_preemptions_count": 32.0,
+    "vllm:request_num_preemptions_sum": 0.0,
+    "vllm:request_num_preemptions_created": 0.0
+  },
+  "sample_outputs": [
+    " gather gather gather gather\n\n# CUDA Graphs for LLM Inference: Eliminating Kernel Launch Overhead\n\n0 min read#cuda#graphs#inference#optimization#kernels#latency#python#pytorch\n\n# CUDA Graphs for LLM I",
+    "roll gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather"
+  ],
+  "errors": []
+}

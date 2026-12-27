@@ -1,0 +1,65 @@
+{
+  "label": "sglang_iter6_pallas_hc_tp4:isl1k_osl256_c64",
+  "engine": "sglang-torchtpu",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "num_chips": 4,
+  "api_mode": "completions",
+  "input_tokens_target": 1024,
+  "input_tokens_actual_mean": 1030.0,
+  "output_tokens_target": 256,
+  "output_tokens_actual_mean": 256,
+  "prefix_tokens": 0,
+  "prefix_ratio": 0.0,
+  "hit_request_rate": 0.0,
+  "num_prefix_groups": 0,
+  "ignore_eos": true,
+  "concurrency": 64,
+  "num_requests": 128,
+  "completed_requests": 128,
+  "failed_requests": 0,
+  "wall_time_s": 12.339,
+  "req_per_s": 10.374,
+  "input_tok_s": 10684.79,
+  "output_tok_s": 2655.66,
+  "total_tok_s": 13340.45,
+  "output_tok_s_per_chip": 663.91,
+  "output_tok_s_per_user": 53.39,
+  "ttft_ms": {
+    "p50": 1389.85,
+    "p90": 2368.23,
+    "p99": 2570.11,
+    "mean": 1397.38,
+    "min": 119.02,
+    "max": 2611.5
+  },
+  "tpot_ms": {
+    "p50": 18.73,
+    "p90": 22.59,
+    "p99": 23.47,
+    "mean": 18.68
+  },
+  "itl_ms": {
+    "p50": 13.85,
+    "p90": 14.23,
+    "p99": 16.13,
+    "mean": 18.68
+  },
+  "e2e_ms": {
+    "p50": 6160.37,
+    "p90": 6167.62,
+    "p99": 6177.53,
+    "mean": 6161.31
+  },
+  "server_prefix_cache_hit_rate": null,
+  "server_spec_accept_rate": null,
+  "server_metrics_delta": {
+    "sglang:cache_hit_rate": 0.0,
+    "sglang:prompt_tokens_total": 131839.0,
+    "sglang:generation_tokens_total": 32768.0
+  },
+  "sample_outputs": [
+    " gather vector gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gat",
+    " vector vector vector\n\n# Scaling Inference: The Hidden Economics of GPU Utilization\n\nA deep dive into the economics of GPU utilization in AI inference \u2014 why idle hardware is the biggest hidden cost, a"
+  ],
+  "errors": []
+}

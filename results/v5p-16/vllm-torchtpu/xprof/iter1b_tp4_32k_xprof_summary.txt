@@ -1,0 +1,175 @@
+Duration: 47s
+Command exited with code 0.
+
+Command output:
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1798243054.066601   36932 xplane_to_tools_data_with_profile_processor.cc:198] serving tool: overview_page with options: {} using ProfileProcessor session_id: /dev/shm/xprof/iter1b/prefill_only/plugins/profile/2026_12_25_23_54_12
+I0000 00:00:1798243054.066633   36932 xplane_to_tools_data_with_profile_processor.cc:167] Using unified workflow for tool: overview_page
+I0000 00:00:1798243054.066652   36932 base_op_stats_processor.cc:210] BaseOpStatsProcessor::ProcessSession: Cache miss, calling ConvertMultiXSpacesToCombinedOpStats
+I0000 00:00:1798243054.066654   36932 multi_xplanes_to_op_stats.cc:46] ConvertMultiXSpacesToCombinedOpStats: Started. Number of XSpaces: 1
+I0000 00:00:1798243054.066671   36932 multi_xplanes_to_op_stats.cc:56] ConvertMultiXSpacesToCombinedOpStats: Starting to process XSpace 0/1
+I0000 00:00:1798243055.446301   36932 xplane_hlo_fixer.cc:117] XProf HLO fixer triggered for metadata plane.
+I0000 00:00:1798243055.446355   36932 xplane_hlo_fixer.cc:117] XProf HLO fixer triggered for metadata plane.
+E0000 00:00:1798243056.045448   36932 group_events.cc:501] No grouping line found. Skipping grouping for device plane: /device:TPU:0 SparseCore 1
+E0000 00:00:1798243056.045489   36932 group_events.cc:501] No grouping line found. Skipping grouping for device plane: /device:TPU:1 SparseCore 0
+E0000 00:00:1798243056.045493   36932 group_events.cc:501] No grouping line found. Skipping grouping for device plane: /device:TPU:1 SparseCore 1
+I0000 00:00:1798243070.465171   36932 derived_timeline.cc:757] GenerateDerivedTimeLines: creating derived_timeline_trace_events XprofThreadPoolExecutor
+I0000 00:00:1798243070.465201   36932 xprof_thread_pool_executor.cc:22] Creating derived_timeline_trace_events XprofThreadPoolExecutor with 208 threads.
+I0000 00:00:1798243070.475689   36932 derived_timeline.cc:769] GenerateDerivedTimeLines: waiting for derived_timeline_trace_events threads to join
+I0000 00:00:1798243070.492582   36932 derived_timeline.cc:773] GenerateDerivedTimeLines: derived_timeline_trace_events threads joined successfully
+I0000 00:00:1798243071.649821   36932 derived_timeline.cc:822] GenerateDerivedTimeLines: creating ProcessTensorCorePlanes XprofThreadPoolExecutor
+I0000 00:00:1798243071.649846   36932 xprof_thread_pool_executor.cc:22] Creating ProcessTensorCorePlanes XprofThreadPoolExecutor with 208 threads.
+I0000 00:00:1798243071.659235   36932 derived_timeline.cc:833] GenerateDerivedTimeLines: waiting for ProcessTensorCorePlanes threads to join
+I0000 00:00:1798243076.218391   36932 derived_timeline.cc:836] GenerateDerivedTimeLines: ProcessTensorCorePlanes threads joined successfully
+I0000 00:00:1798243077.280528   36932 xplane_to_op_stats.cc:635] ConvertXSpaceToOpStats: creating op_stats_threads XprofThreadPoolExecutor
+I0000 00:00:1798243077.280553   36932 xprof_thread_pool_executor.cc:22] Creating op_stats_threads XprofThreadPoolExecutor with 208 threads.
+I0000 00:00:1798243077.458860   36932 xplane_to_op_stats.cc:735] ConvertXSpaceToOpStats: Scheduled 6 OpMetricsDb generation tasks.
+I0000 00:00:1798243079.461102   36932 xplane_to_op_stats.cc:657] ConvertXSpaceToOpStats: Combining 6 op_metrics_dbs.
+I0000 00:00:1798243079.500897   36932 xplane_to_op_stats.cc:662] ConvertXSpaceToOpStats: Finished combining op_metrics_dbs.
+I0000 00:00:1798243079.886582   36932 xplane_to_op_stats.cc:1104] ConvertXSpaceToOpStats: Final OpStats size: 52220983 bytes (49.8018 MiB).
+I0000 00:00:1798243080.104368   36932 multi_xplanes_to_op_stats.cc:68] ConvertMultiXSpacesToCombinedOpStats: Finished processing XSpace 0.
+I0000 00:00:1798243080.151227   36932 multi_xplanes_to_op_stats.cc:73] ConvertMultiXSpacesToCombinedOpStats: Finished extracting all 1 OpStats. Time: 26.084583837s
+I0000 00:00:1798243080.151261   36932 multi_xplanes_to_op_stats.cc:86] ConvertMultiXSpacesToCombinedOpStats: Starting ComputeStepIntersectionToMergeOpStats.
+I0000 00:00:1798243080.151264   36932 multi_xplanes_to_op_stats.cc:95] ConvertMultiXSpacesToCombinedOpStats: Finished ComputeStepIntersectionToMergeOpStats in 2.07us
+I0000 00:00:1798243080.151267   36932 multi_xplanes_to_op_stats.cc:100] ConvertMultiXSpacesToCombinedOpStats: Starting CombineAllOpStats.
+I0000 00:00:1798243080.179910   36932 multi_xplanes_to_op_stats.cc:107] ConvertMultiXSpacesToCombinedOpStats: Finished CombineAllOpStats in 28.646062ms
+I0000 00:00:1798243080.179923   36932 multi_xplanes_to_op_stats.cc:110] ConvertMultiXSpacesToCombinedOpStats: Overall Finished in 26.113270328s
+I0000 00:00:1798243080.240669   36932 unified_overview_page_processor.cc:61] UnifiedOverviewPageProcessor::ProcessCombinedOpStats: Starting ConvertOpStatsToOverviewPage
+I0000 00:00:1798243080.250875   36932 unified_overview_page_processor.cc:66] UnifiedOverviewPageProcessor::ProcessCombinedOpStats: Starting to convert InferenceStats
+I0000 00:00:1798243080.250891   36932 xprof_thread_pool_executor.cc:22] Creating ConvertMultiXSpaceToInferenceStats XprofThreadPoolExecutor with 1 threads.
+I0000 00:00:1798243081.058449   37730 xplane_hlo_fixer.cc:117] XProf HLO fixer triggered for metadata plane.
+I0000 00:00:1798243081.058525   37730 xplane_hlo_fixer.cc:117] XProf HLO fixer triggered for metadata plane.
+E0000 00:00:1798243081.810450   37730 group_events.cc:501] No grouping line found. Skipping grouping for device plane: /device:TPU:0 SparseCore 1
+E0000 00:00:1798243081.810491   37730 group_events.cc:501] No grouping line found. Skipping grouping for device plane: /device:TPU:1 SparseCore 0
+E0000 00:00:1798243081.810497   37730 group_events.cc:501] No grouping line found. Skipping grouping for device plane: /device:TPU:1 SparseCore 1
+I0000 00:00:1798243096.170939   36932 unified_overview_page_processor.cc:71] UnifiedOverviewPageProcessor::ProcessCombinedOpStats: Starting to compute InferenceLatency
+I0000 00:00:1798243096.170970   36932 unified_overview_page_processor.cc:78] UnifiedOverviewPageProcessor::ProcessCombinedOpStats: Starting to convert OverviewPageToJson
+I0000 00:00:1798243096.171188   36932 unified_overview_page_processor.cc:82] UnifiedOverviewPageProcessor::ProcessCombinedOpStats: Starting to set output
+I0000 00:00:1798243096.171193   36932 unified_overview_page_processor.cc:86] UnifiedOverviewPageProcessor::ProcessCombinedOpStats: Overall Finished in 15.930525803s
+I0000 00:00:1798243096.190951   36932 xplane_to_tools_data_with_profile_processor.cc:198] serving tool: hlo_stats with options: {} using ProfileProcessor session_id: /dev/shm/xprof/iter1b/prefill_only/plugins/profile/2026_12_25_23_54_12
+I0000 00:00:1798243096.190972   36932 xplane_to_tools_data_with_profile_processor.cc:167] Using unified workflow for tool: hlo_stats
+I0000 00:00:1798243096.190995   36932 base_op_stats_processor.cc:204] BaseOpStatsProcessor::ProcessSession: Cache hit, reading binary proto
+I0000 00:00:1798243096.867457   36932 xplane_to_tools_data_with_profile_processor.cc:198] serving tool: overview_page with options: {} using ProfileProcessor session_id: /dev/shm/xprof/iter1b/decode_only/plugins/profile/2026_12_25_23_56_00
+I0000 00:00:1798243096.867499   36932 xplane_to_tools_data_with_profile_processor.cc:167] Using unified workflow for tool: overview_page
+I0000 00:00:1798243096.867520   36932 base_op_stats_processor.cc:210] BaseOpStatsProcessor::ProcessSession: Cache miss, calling ConvertMultiXSpacesToCombinedOpStats
+I0000 00:00:1798243096.867522   36932 multi_xplanes_to_op_stats.cc:46] ConvertMultiXSpacesToCombinedOpStats: Started. Number of XSpaces: 1
+I0000 00:00:1798243096.867529   36932 multi_xplanes_to_op_stats.cc:56] ConvertMultiXSpacesToCombinedOpStats: Starting to process XSpace 0/1
+I0000 00:00:1798243096.939812   36932 xplane_hlo_fixer.cc:117] XProf HLO fixer triggered for metadata plane.
+I0000 00:00:1798243096.939840   36932 xplane_hlo_fixer.cc:117] XProf HLO fixer triggered for metadata plane.
+E0000 00:00:1798243096.990764   36932 group_events.cc:501] No grouping line found. Skipping grouping for device plane: /device:TPU:0 SparseCore 1
+E0000 00:00:1798243096.990779   36932 group_events.cc:501] No grouping line found. Skipping grouping for device plane: /device:TPU:1 SparseCore 0
+E0000 00:00:1798243096.990782   36932 group_events.cc:501] No grouping line found. Skipping grouping for device plane: /device:TPU:1 SparseCore 1
+I0000 00:00:1798243097.017350   36932 derived_timeline.cc:757] GenerateDerivedTimeLines: creating derived_timeline_trace_events XprofThreadPoolExecutor
+I0000 00:00:1798243097.017366   36932 xprof_thread_pool_executor.cc:22] Creating derived_timeline_trace_events XprofThreadPoolExecutor with 208 threads.
+I0000 00:00:1798243097.026512   36932 derived_timeline.cc:769] GenerateDerivedTimeLines: waiting for derived_timeline_trace_events threads to join
+I0000 00:00:1798243097.042892   36932 derived_timeline.cc:773] GenerateDerivedTimeLines: derived_timeline_trace_events threads joined successfully
+I0000 00:00:1798243097.442816   36932 derived_timeline.cc:822] GenerateDerivedTimeLines: creating ProcessTensorCorePlanes XprofThreadPoolExecutor
+I0000 00:00:1798243097.442838   36932 xprof_thread_pool_executor.cc:22] Creating ProcessTensorCorePlanes XprofThreadPoolExecutor with 208 threads.
+I0000 00:00:1798243097.451683   36932 derived_timeline.cc:833] GenerateDerivedTimeLines: waiting for ProcessTensorCorePlanes threads to join
+I0000 00:00:1798243097.566114   36932 derived_timeline.cc:836] GenerateDerivedTimeLines: ProcessTensorCorePlanes threads joined successfully
+I0000 00:00:1798243098.013150   36932 xplane_to_op_stats.cc:635] ConvertXSpaceToOpStats: creating op_stats_threads XprofThreadPoolExecutor
+I0000 00:00:1798243098.013180   36932 xprof_thread_pool_executor.cc:22] Creating op_stats_threads XprofThreadPoolExecutor with 208 threads.
+I0000 00:00:1798243098.034288   36932 xplane_to_op_stats.cc:735] ConvertXSpaceToOpStats: Scheduled 6 OpMetricsDb generation tasks.
+I0000 00:00:1798243098.240956   36932 xplane_to_op_stats.cc:657] ConvertXSpaceToOpStats: Combining 6 op_metrics_dbs.
+I0000 00:00:1798243098.291384   36932 xplane_to_op_stats.cc:662] ConvertXSpaceToOpStats: Finished combining op_metrics_dbs.
+I0000 00:00:1798243098.474168   36932 xplane_to_op_stats.cc:1104] ConvertXSpaceToOpStats: Final OpStats size: 40573040 bytes (38.6935 MiB).
+I0000 00:00:1798243098.600438   36932 multi_xplanes_to_op_stats.cc:68] ConvertMultiXSpacesToCombinedOpStats: Finished processing XSpace 0.
+I0000 00:00:1798243098.622369   36932 multi_xplanes_to_op_stats.cc:73] ConvertMultiXSpacesToCombinedOpStats: Finished extracting all 1 OpStats. Time: 1.754853765s
+I0000 00:00:1798243098.622391   36932 multi_xplanes_to_op_stats.cc:86] ConvertMultiXSpacesToCombinedOpStats: Starting ComputeStepIntersectionToMergeOpStats.
+I0000 00:00:1798243098.622395   36932 multi_xplanes_to_op_stats.cc:95] ConvertMultiXSpacesToCombinedOpStats: Finished ComputeStepIntersectionToMergeOpStats in 1.938us
+I0000 00:00:1798243098.622398   36932 multi_xplanes_to_op_stats.cc:100] ConvertMultiXSpacesToCombinedOpStats: Starting CombineAllOpStats.
+I0000 00:00:1798243098.648627   36932 multi_xplanes_to_op_stats.cc:107] ConvertMultiXSpacesToCombinedOpStats: Finished CombineAllOpStats in 26.231177ms
+I0000 00:00:1798243098.648688   36932 multi_xplanes_to_op_stats.cc:110] ConvertMultiXSpacesToCombinedOpStats: Overall Finished in 1.781167563s
+I0000 00:00:1798243098.696382   36932 unified_overview_page_processor.cc:61] UnifiedOverviewPageProcessor::ProcessCombinedOpStats: Starting ConvertOpStatsToOverviewPage
+I0000 00:00:1798243098.703694   36932 unified_overview_page_processor.cc:66] UnifiedOverviewPageProcessor::ProcessCombinedOpStats: Starting to convert InferenceStats
+I0000 00:00:1798243098.703709   36932 xprof_thread_pool_executor.cc:22] Creating ConvertMultiXSpaceToInferenceStats XprofThreadPoolExecutor with 1 threads.
+I0000 00:00:1798243098.781230   38457 xplane_hlo_fixer.cc:117] XProf HLO fixer triggered for metadata plane.
+I0000 00:00:1798243098.781304   38457 xplane_hlo_fixer.cc:117] XProf HLO fixer triggered for metadata plane.
+E0000 00:00:1798243098.845644   38457 group_events.cc:501] No grouping line found. Skipping grouping for device plane: /device:TPU:0 SparseCore 1
+E0000 00:00:1798243098.845664   38457 group_events.cc:501] No grouping line found. Skipping grouping for device plane: /device:TPU:1 SparseCore 0
+E0000 00:00:1798243098.845667   38457 group_events.cc:501] No grouping line found. Skipping grouping for device plane: /device:TPU:1 SparseCore 1
+I0000 00:00:1798243098.876351   36932 unified_overview_page_processor.cc:71] UnifiedOverviewPageProcessor::ProcessCombinedOpStats: Starting to compute InferenceLatency
+I0000 00:00:1798243098.876363   36932 unified_overview_page_processor.cc:78] UnifiedOverviewPageProcessor::ProcessCombinedOpStats: Starting to convert OverviewPageToJson
+I0000 00:00:1798243098.876573   36932 unified_overview_page_processor.cc:82] UnifiedOverviewPageProcessor::ProcessCombinedOpStats: Starting to set output
+I0000 00:00:1798243098.876578   36932 unified_overview_page_processor.cc:86] UnifiedOverviewPageProcessor::ProcessCombinedOpStats: Overall Finished in 180.198105ms
+I0000 00:00:1798243098.896031   36932 xplane_to_tools_data_with_profile_processor.cc:198] serving tool: hlo_stats with options: {} using ProfileProcessor session_id: /dev/shm/xprof/iter1b/decode_only/plugins/profile/2026_12_25_23_56_00
+I0000 00:00:1798243098.896053   36932 xplane_to_tools_data_with_profile_processor.cc:167] Using unified workflow for tool: hlo_stats
+I0000 00:00:1798243098.896072   36932 base_op_stats_processor.cc:204] BaseOpStatsProcessor::ProcessSession: Cache hit, reading binary proto
+
+================ XPROF PREFILL_ONLY (rank0_<tpu-worker-node>.xplane.pb) ================
+OVERVIEW: {'device_duty_cycle_high_confidence_percent': '95.1%', 'device_duty_cycle_percent': '98.6%', 'device_idle_time_percent': '0.4%', 'device_op_time_eager_percent': '0.0%', 'device_tf_op_percent': '100.0%', 'flop_rate_utilization_relative_to_roofline': '0.0%', 'hardware_utilization_unavailable': 'true', 'hbm_utilization_percent': '0.0%', 'host_idle_time_percent': '100.0%', 'idle_time_high_confidence_ps': '4.25e+11', 'memory_bw_utilization_relative_to_hw_limit': '0.0%', 'mxu_utilization_percent': '0.0%'}
+OVERVIEW: {'active_steptime_ms_average': '0.00', 'step_time_graph_column_ids': 'stepnum,tcComputeTimeMs,tcInfeedTimeMs,tcOutfeedTimeMs,tcIdleTimeMs,hostTransferTimeMs,tooltip', 'steptime_ms_average': '0.00', 'steptime_ms_maximum': '0.00', 'steptime_ms_minimum': '0.00', 'steptime_ms_standard_deviation': '0.00', 'summary_nextstep': 'You may skip the rest of this page.', 'tc_idle_ms_average': '0.00'}
+OVERVIEW: {'device_core_count': '2', 'device_type': 'TPU v5'}
+OVERVIEW: {'device_collectives_bottleneck': 'no', 'device_collectives_statement': ''}
+TOTAL DEVICE SELF TIME: 21295.00 ms (rows=11198)
+BY CATEGORY (top 12):
+  async-done                           12455.90 ms ( 58.5%)
+  data formatting                       2951.69 ms ( 13.9%)
+  convolution fusion                    1587.71 ms (  7.5%)
+  loop fusion                           1499.10 ms (  7.0%)
+  sort                                   919.71 ms (  4.3%)
+  custom-call                            629.48 ms (  3.0%)
+  all-reduce                             225.80 ms (  1.1%)
+  dynamic-slice                          153.96 ms (  0.7%)
+  output fusion                          144.67 ms (  0.7%)
+  while                                  134.92 ms (  0.6%)
+  iota                                   128.17 ms (  0.6%)
+  broadcast                               96.19 ms (  0.5%)
+TOP 18 HLO OPS:
+  gather_offload_async_done.86                 | async-done               |   606.87ms (  2.8%) | n=7616.0 | HBM
+  gather_offload_async_done.78                 | async-done               |   606.69ms (  2.8%) | n=7616.0 | HBM
+  gather_offload_async_done.74                 | async-done               |   606.53ms (  2.8%) | n=7616.0 | HBM
+  gather_offload_async_done.82                 | async-done               |   606.46ms (  2.8%) | n=7616.0 | HBM
+  gather_offload_async_done.70                 | async-done               |   494.11ms (  2.3%) | n=6204.0 | HBM
+  gather_offload_async_done.50                 | async-done               |   449.27ms (  2.1%) | n=5584.0 | HBM
+  gather_offload_async_done.66                 | async-done               |   444.87ms (  2.1%) | n=5584.0 | HBM
+  gather_offload_async_done.62                 | async-done               |   444.79ms (  2.1%) | n=5584.0 | HBM
+  gather_offload_async_done.54                 | async-done               |   444.66ms (  2.1%) | n=5584.0 | HBM
+  gather_offload_async_done.58                 | async-done               |   444.54ms (  2.1%) | n=5584.0 | HBM
+  gather_offload_custom_fusion.506.cloned.1.ca | async-done               |   303.04ms (  1.4%) | n=3808.0 | HBM
+  gather_offload_custom_fusion.490.cloned.1.ca | async-done               |   302.95ms (  1.4%) | n=3808.0 | HBM
+  gather_offload_custom_fusion.482.cloned.1.ca | async-done               |   302.87ms (  1.4%) | n=3808.0 | HBM
+  gather_offload_custom_fusion.498.cloned.1.ca | async-done               |   302.83ms (  1.4%) | n=3808.0 | HBM
+  gather_offload_async_done.75                 | async-done               |   282.33ms (  1.3%) | n=7616.0 | HBM
+  gather_offload_async_done.87                 | async-done               |   282.01ms (  1.3%) | n=7616.0 | HBM
+  gather_offload_async_done.83                 | async-done               |   281.79ms (  1.3%) | n=7616.0 | HBM
+  gather_offload_async_done.79                 | async-done               |   281.64ms (  1.3%) | n=7616.0 | HBM
+
+================ XPROF DECODE_ONLY (rank0_<tpu-worker-node>.xplane.pb) ================
+OVERVIEW: {'device_duty_cycle_high_confidence_percent': '84.2%', 'device_duty_cycle_percent': '90.2%', 'device_idle_time_percent': '10.6%', 'device_op_time_eager_percent': '0.0%', 'device_tf_op_percent': '99.9%', 'flop_rate_utilization_relative_to_roofline': '0.0%', 'hardware_utilization_unavailable': 'true', 'hbm_utilization_percent': '0.0%', 'host_idle_time_percent': '100.0%', 'idle_time_high_confidence_ps': '1.51474e+10', 'memory_bw_utilization_relative_to_hw_limit': '0.0%', 'mxu_utilization_percent': '0.0%'}
+OVERVIEW: {'active_steptime_ms_average': '0.00', 'step_time_graph_column_ids': 'stepnum,tcComputeTimeMs,tcInfeedTimeMs,tcOutfeedTimeMs,tcIdleTimeMs,hostTransferTimeMs,tooltip', 'steptime_ms_average': '0.00', 'steptime_ms_maximum': '0.00', 'steptime_ms_minimum': '0.00', 'steptime_ms_standard_deviation': '0.00', 'summary_nextstep': 'You may skip the rest of this page.', 'tc_idle_ms_average': '0.00'}
+OVERVIEW: {'device_core_count': '2', 'device_type': 'TPU v5'}
+OVERVIEW: {'device_collectives_bottleneck': 'no', 'device_collectives_statement': ''}
+TOTAL DEVICE SELF TIME: 179.21 ms (rows=9151)
+BY CATEGORY (top 12):
+  loop fusion                             67.04 ms ( 37.4%)
+  data formatting                         21.08 ms ( 11.8%)
+  async-done                              20.37 ms ( 11.4%)
+  convolution fusion                      13.05 ms (  7.3%)
+  custom-call                             11.47 ms (  6.4%)
+  sort                                     9.66 ms (  5.4%)
+  all-reduce                               6.92 ms (  3.9%)
+  custom fusion                            5.30 ms (  3.0%)
+  reduce                                   5.02 ms (  2.8%)
+  dynamic-slice                            4.77 ms (  2.7%)
+  copy-done                                2.54 ms (  1.4%)
+  while                                    2.03 ms (  1.1%)
+TOP 18 HLO OPS:
+  slice_bitcast_fusion                         | loop fusion              |    22.42ms ( 12.5%) | n=12.0  | HBM
+  slice_bitcast_fusion.1                       | loop fusion              |     9.52ms (  5.3%) | n=12.0  | HBM
+  copy.2618                                    | data formatting          |     2.15ms (  1.2%) | n=12.0  | HBM
+  pad_maximum_fusion.20                        | loop fusion              |     1.51ms (  0.8%) | n=12.0  | HBM
+  fusion                                       | convolution fusion       |     1.21ms (  0.7%) | n=12.0  | HBM
+  gather_fusion.61                             | custom fusion            |     1.07ms (  0.6%) | n=12.0  | HBM
+  gather_offload_async_done.10                 | async-done               |     0.78ms (  0.4%) | n=36.0  | HBM
+  gather_offload_async_done.6                  | async-done               |     0.78ms (  0.4%) | n=36.0  | HBM
+  gather_offload_async_done                    | async-done               |     0.78ms (  0.4%) | n=36.0  | HBM
+  gather_offload_async_done.8                  | async-done               |     0.78ms (  0.4%) | n=36.0  | HBM
+  gather_offload_async_done.12                 | async-done               |     0.78ms (  0.4%) | n=36.0  | HBM
+  gather_offload_async_done.4                  | async-done               |     0.78ms (  0.4%) | n=36.0  | HBM
+  gather_offload_async_done.16                 | async-done               |     0.78ms (  0.4%) | n=36.0  | HBM
+  gather_offload_async_done.14                 | async-done               |     0.78ms (  0.4%) | n=36.0  | HBM
+  gather_offload_async_done.2                  | async-done               |     0.78ms (  0.4%) | n=36.0  | HBM
+  gather_offload_async_done.18                 | async-done               |     0.77ms (  0.4%) | n=36.0  | HBM
+  top_k.121                                    | sort                     |     0.69ms (  0.4%) | n=36.0  | HBM
+  top_k.377                                    | sort                     |     0.69ms (  0.4%) | n=36.0  | HBM

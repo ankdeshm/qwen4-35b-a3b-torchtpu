@@ -1,0 +1,125 @@
+Duration: 32s
+Command exited with code 0.
+
+Command output:
+=== 1. Parse XProf iter2_kvfp8 hlo_stats (prefill_only + decode_only) ===
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1798246451.717676   57452 xplane_to_tools_data_with_profile_processor.cc:198] serving tool: hlo_stats with options: {} using ProfileProcessor session_id: /dev/shm/xprof/iter2_kvfp8/prefill_only/plugins/profile/2026_12_26_00_45_09
+I0000 00:00:1798246451.717705   57452 xplane_to_tools_data_with_profile_processor.cc:167] Using unified workflow for tool: hlo_stats
+I0000 00:00:1798246451.717720   57452 base_op_stats_processor.cc:210] BaseOpStatsProcessor::ProcessSession: Cache miss, calling ConvertMultiXSpacesToCombinedOpStats
+I0000 00:00:1798246451.717722   57452 multi_xplanes_to_op_stats.cc:46] ConvertMultiXSpacesToCombinedOpStats: Started. Number of XSpaces: 1
+I0000 00:00:1798246451.717739   57452 multi_xplanes_to_op_stats.cc:56] ConvertMultiXSpacesToCombinedOpStats: Starting to process XSpace 0/1
+I0000 00:00:1798246453.084837   57452 xplane_hlo_fixer.cc:117] XProf HLO fixer triggered for metadata plane.
+I0000 00:00:1798246453.084881   57452 xplane_hlo_fixer.cc:117] XProf HLO fixer triggered for metadata plane.
+E0000 00:00:1798246453.688936   57452 group_events.cc:501] No grouping line found. Skipping grouping for device plane: /device:TPU:0 SparseCore 1
+E0000 00:00:1798246453.688964   57452 group_events.cc:501] No grouping line found. Skipping grouping for device plane: /device:TPU:1 SparseCore 0
+E0000 00:00:1798246453.688967   57452 group_events.cc:501] No grouping line found. Skipping grouping for device plane: /device:TPU:1 SparseCore 1
+I0000 00:00:1798246468.240799   57452 derived_timeline.cc:757] GenerateDerivedTimeLines: creating derived_timeline_trace_events XprofThreadPoolExecutor
+I0000 00:00:1798246468.240824   57452 xprof_thread_pool_executor.cc:22] Creating derived_timeline_trace_events XprofThreadPoolExecutor with 208 threads.
+I0000 00:00:1798246468.250872   57452 derived_timeline.cc:769] GenerateDerivedTimeLines: waiting for derived_timeline_trace_events threads to join
+I0000 00:00:1798246468.265985   57452 derived_timeline.cc:773] GenerateDerivedTimeLines: derived_timeline_trace_events threads joined successfully
+I0000 00:00:1798246469.389609   57452 derived_timeline.cc:822] GenerateDerivedTimeLines: creating ProcessTensorCorePlanes XprofThreadPoolExecutor
+I0000 00:00:1798246469.389627   57452 xprof_thread_pool_executor.cc:22] Creating ProcessTensorCorePlanes XprofThreadPoolExecutor with 208 threads.
+I0000 00:00:1798246469.398569   57452 derived_timeline.cc:833] GenerateDerivedTimeLines: waiting for ProcessTensorCorePlanes threads to join
+I0000 00:00:1798246474.060492   57452 derived_timeline.cc:836] GenerateDerivedTimeLines: ProcessTensorCorePlanes threads joined successfully
+I0000 00:00:1798246475.104267   57452 xplane_to_op_stats.cc:635] ConvertXSpaceToOpStats: creating op_stats_threads XprofThreadPoolExecutor
+I0000 00:00:1798246475.104289   57452 xprof_thread_pool_executor.cc:22] Creating op_stats_threads XprofThreadPoolExecutor with 208 threads.
+I0000 00:00:1798246475.291588   57452 xplane_to_op_stats.cc:735] ConvertXSpaceToOpStats: Scheduled 6 OpMetricsDb generation tasks.
+I0000 00:00:1798246477.359861   57452 xplane_to_op_stats.cc:657] ConvertXSpaceToOpStats: Combining 6 op_metrics_dbs.
+I0000 00:00:1798246477.403005   57452 xplane_to_op_stats.cc:662] ConvertXSpaceToOpStats: Finished combining op_metrics_dbs.
+I0000 00:00:1798246477.803110   57452 xplane_to_op_stats.cc:1104] ConvertXSpaceToOpStats: Final OpStats size: 51632868 bytes (49.2409 MiB).
+I0000 00:00:1798246478.027194   57452 multi_xplanes_to_op_stats.cc:68] ConvertMultiXSpacesToCombinedOpStats: Finished processing XSpace 0.
+I0000 00:00:1798246478.075377   57452 multi_xplanes_to_op_stats.cc:73] ConvertMultiXSpacesToCombinedOpStats: Finished extracting all 1 OpStats. Time: 26.357661317s
+I0000 00:00:1798246478.075404   57452 multi_xplanes_to_op_stats.cc:86] ConvertMultiXSpacesToCombinedOpStats: Starting ComputeStepIntersectionToMergeOpStats.
+I0000 00:00:1798246478.075407   57452 multi_xplanes_to_op_stats.cc:95] ConvertMultiXSpacesToCombinedOpStats: Finished ComputeStepIntersectionToMergeOpStats in 1.78us
+I0000 00:00:1798246478.075410   57452 multi_xplanes_to_op_stats.cc:100] ConvertMultiXSpacesToCombinedOpStats: Starting CombineAllOpStats.
+I0000 00:00:1798246478.104947   57452 multi_xplanes_to_op_stats.cc:107] ConvertMultiXSpacesToCombinedOpStats: Finished CombineAllOpStats in 29.540188ms
+I0000 00:00:1798246478.104961   57452 multi_xplanes_to_op_stats.cc:110] ConvertMultiXSpacesToCombinedOpStats: Overall Finished in 26.387239447s
+I0000 00:00:1798246478.824897   57452 xplane_to_tools_data_with_profile_processor.cc:198] serving tool: hlo_stats with options: {} using ProfileProcessor session_id: /dev/shm/xprof/iter2_kvfp8/decode_only/plugins/profile/2026_12_26_00_47_05
+I0000 00:00:1798246478.824924   57452 xplane_to_tools_data_with_profile_processor.cc:167] Using unified workflow for tool: hlo_stats
+I0000 00:00:1798246478.824941   57452 base_op_stats_processor.cc:210] BaseOpStatsProcessor::ProcessSession: Cache miss, calling ConvertMultiXSpacesToCombinedOpStats
+I0000 00:00:1798246478.824942   57452 multi_xplanes_to_op_stats.cc:46] ConvertMultiXSpacesToCombinedOpStats: Started. Number of XSpaces: 1
+I0000 00:00:1798246478.824948   57452 multi_xplanes_to_op_stats.cc:56] ConvertMultiXSpacesToCombinedOpStats: Starting to process XSpace 0/1
+I0000 00:00:1798246478.897127   57452 xplane_hlo_fixer.cc:117] XProf HLO fixer triggered for metadata plane.
+I0000 00:00:1798246478.897154   57452 xplane_hlo_fixer.cc:117] XProf HLO fixer triggered for metadata plane.
+E0000 00:00:1798246478.948201   57452 group_events.cc:501] No grouping line found. Skipping grouping for device plane: /device:TPU:0 SparseCore 1
+E0000 00:00:1798246478.948217   57452 group_events.cc:501] No grouping line found. Skipping grouping for device plane: /device:TPU:1 SparseCore 0
+E0000 00:00:1798246478.948220   57452 group_events.cc:501] No grouping line found. Skipping grouping for device plane: /device:TPU:1 SparseCore 1
+I0000 00:00:1798246478.960045   57452 derived_timeline.cc:757] GenerateDerivedTimeLines: creating derived_timeline_trace_events XprofThreadPoolExecutor
+I0000 00:00:1798246478.960060   57452 xprof_thread_pool_executor.cc:22] Creating derived_timeline_trace_events XprofThreadPoolExecutor with 208 threads.
+I0000 00:00:1798246478.969297   57452 derived_timeline.cc:769] GenerateDerivedTimeLines: waiting for derived_timeline_trace_events threads to join
+I0000 00:00:1798246478.988195   57452 derived_timeline.cc:773] GenerateDerivedTimeLines: derived_timeline_trace_events threads joined successfully
+I0000 00:00:1798246479.392307   57452 derived_timeline.cc:822] GenerateDerivedTimeLines: creating ProcessTensorCorePlanes XprofThreadPoolExecutor
+I0000 00:00:1798246479.392327   57452 xprof_thread_pool_executor.cc:22] Creating ProcessTensorCorePlanes XprofThreadPoolExecutor with 208 threads.
+I0000 00:00:1798246479.401527   57452 derived_timeline.cc:833] GenerateDerivedTimeLines: waiting for ProcessTensorCorePlanes threads to join
+I0000 00:00:1798246479.535684   57452 derived_timeline.cc:836] GenerateDerivedTimeLines: ProcessTensorCorePlanes threads joined successfully
+I0000 00:00:1798246479.995022   57452 xplane_to_op_stats.cc:635] ConvertXSpaceToOpStats: creating op_stats_threads XprofThreadPoolExecutor
+I0000 00:00:1798246479.995046   57452 xprof_thread_pool_executor.cc:22] Creating op_stats_threads XprofThreadPoolExecutor with 208 threads.
+I0000 00:00:1798246480.015340   57452 xplane_to_op_stats.cc:735] ConvertXSpaceToOpStats: Scheduled 6 OpMetricsDb generation tasks.
+I0000 00:00:1798246480.197564   57452 xplane_to_op_stats.cc:657] ConvertXSpaceToOpStats: Combining 6 op_metrics_dbs.
+I0000 00:00:1798246480.234034   57452 xplane_to_op_stats.cc:662] ConvertXSpaceToOpStats: Finished combining op_metrics_dbs.
+I0000 00:00:1798246480.404550   57452 xplane_to_op_stats.cc:1104] ConvertXSpaceToOpStats: Final OpStats size: 40757099 bytes (38.869 MiB).
+I0000 00:00:1798246480.515075   57452 multi_xplanes_to_op_stats.cc:68] ConvertMultiXSpacesToCombinedOpStats: Finished processing XSpace 0.
+I0000 00:00:1798246480.536824   57452 multi_xplanes_to_op_stats.cc:73] ConvertMultiXSpacesToCombinedOpStats: Finished extracting all 1 OpStats. Time: 1.711887352s
+I0000 00:00:1798246480.536842   57452 multi_xplanes_to_op_stats.cc:86] ConvertMultiXSpacesToCombinedOpStats: Starting ComputeStepIntersectionToMergeOpStats.
+I0000 00:00:1798246480.536845   57452 multi_xplanes_to_op_stats.cc:95] ConvertMultiXSpacesToCombinedOpStats: Finished ComputeStepIntersectionToMergeOpStats in 1.676us
+I0000 00:00:1798246480.536848   57452 multi_xplanes_to_op_stats.cc:100] ConvertMultiXSpacesToCombinedOpStats: Starting CombineAllOpStats.
+I0000 00:00:1798246480.559030   57452 multi_xplanes_to_op_stats.cc:107] ConvertMultiXSpacesToCombinedOpStats: Finished CombineAllOpStats in 22.183506ms
+I0000 00:00:1798246480.559042   57452 multi_xplanes_to_op_stats.cc:110] ConvertMultiXSpacesToCombinedOpStats: Overall Finished in 1.734100147s
+
+================ XPROF KV-FP8 PREFILL_ONLY (/dev/shm/xprof/iter2_kvfp8/prefill_only/plugins/profile/2026_12_26_00_45_09/rank0_<tpu-worker-node>.xplane.pb) ================
+TOTAL DEVICE SELF TIME: 28711.99 ms (rows=11224)
+BY CATEGORY (top 10):
+  async-done                        12698.86 ms ( 44.2%)
+  data formatting                    9325.18 ms ( 32.5%)
+  convolution fusion                 2078.66 ms (  7.2%)
+  loop fusion                        1895.05 ms (  6.6%)
+  sort                                852.41 ms (  3.0%)
+  custom-call                         638.48 ms (  2.2%)
+  all-reduce                          222.89 ms (  0.8%)
+  output fusion                       163.59 ms (  0.6%)
+  dynamic-slice                       137.11 ms (  0.5%)
+  while                               132.74 ms (  0.5%)
+TOP 12 HLO OPS:
+  copy.6261.remat_compressed                   | data formatting        |   755.61ms (  2.6%) | n=7616.0 | HBM
+  copy.6258.remat_compressed                   | data formatting        |   673.01ms (  2.3%) | n=6784.0 | HBM
+  gather_offload_async_done.74                 | async-done             |   612.31ms (  2.1%) | n=7616.0 | HBM
+  gather_offload_async_done.86                 | async-done             |   611.66ms (  2.1%) | n=7616.0 | HBM
+  gather_offload_async_done.78                 | async-done             |   611.40ms (  2.1%) | n=7616.0 | HBM
+  gather_offload_async_done.82                 | async-done             |   611.38ms (  2.1%) | n=7616.0 | HBM
+  copy.6246.remat_compressed                   | data formatting        |   554.04ms (  1.9%) | n=5584.0 | HBM
+  copy.6252.remat_compressed                   | data formatting        |   554.00ms (  1.9%) | n=5584.0 | HBM
+  copy.6249.remat_compressed                   | data formatting        |   554.00ms (  1.9%) | n=5584.0 | HBM
+  copy.6255.remat_compressed                   | data formatting        |   553.97ms (  1.9%) | n=5584.0 | HBM
+  gather_offload_async_done.70                 | async-done             |   545.30ms (  1.9%) | n=6784.0 | HBM
+  gather_offload_async_done.50                 | async-done             |   449.64ms (  1.6%) | n=5584.0 | HBM
+
+================ XPROF KV-FP8 DECODE_ONLY (/dev/shm/xprof/iter2_kvfp8/decode_only/plugins/profile/2026_12_26_00_47_05/rank0_<tpu-worker-node>.xplane.pb) ================
+TOTAL DEVICE SELF TIME: 464.24 ms (rows=9099)
+BY CATEGORY (top 10):
+  loop fusion                         347.37 ms ( 74.8%)
+  data formatting                      22.14 ms (  4.8%)
+  async-done                           19.97 ms (  4.3%)
+  convolution fusion                   13.37 ms (  2.9%)
+  custom-call                          12.15 ms (  2.6%)
+  sort                                  9.65 ms (  2.1%)
+  custom fusion                         9.27 ms (  2.0%)
+  all-reduce                            6.60 ms (  1.4%)
+  reduce                                4.85 ms (  1.0%)
+  dynamic-slice                         4.69 ms (  1.0%)
+TOP 12 HLO OPS:
+  slice_bitcast_fusion.1                       | loop fusion            |   273.04ms ( 58.8%) | n=12.0 | HBM
+  pad_maximum_fusion.21                        | loop fusion            |    20.58ms (  4.4%) | n=12.0 | HBM
+  slice_bitcast_fusion.2                       | loop fusion            |    17.12ms (  3.7%) | n=12.0 | HBM
+  gather_fusion.62                             | custom fusion          |     2.54ms (  0.5%) | n=12.0 | HBM
+  gather_fusion.61                             | custom fusion          |     2.53ms (  0.5%) | n=12.0 | HBM
+  copy.2611                                    | data formatting        |     2.13ms (  0.5%) | n=12.0 | HBM
+  copy.2577                                    | data formatting        |     1.47ms (  0.3%) | n=12.0 | HBM
+  fusion                                       | convolution fusion     |     1.21ms (  0.3%) | n=12.0 | HBM
+  fusion.1068                                  | loop fusion            |     0.98ms (  0.2%) | n=12.0 | HBM
+  gather_offload_async_done.6                  | async-done             |     0.79ms (  0.2%) | n=36.0 | HBM
+  gather_offload_async_done.18                 | async-done             |     0.79ms (  0.2%) | n=36.0 | HBM
+  gather_offload_async_done.2                  | async-done             |     0.78ms (  0.2%) | n=36.0 | HBM
+=== 2. Quick probe on Host 1 (NO XProf) to isolate XProf vs KV-FP8/ms128 ===
+python3: can't open file '/dev/shm/scripts/benchmark_serving.py': [Errno 2] No such file or directory
+command terminated with exit code 2
