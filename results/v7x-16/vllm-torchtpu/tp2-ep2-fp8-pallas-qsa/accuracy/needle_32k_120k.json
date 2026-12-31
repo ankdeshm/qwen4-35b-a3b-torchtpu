@@ -1,0 +1,49 @@
+{
+  "model": "Qwen/Qwen4-35B-A3B",
+  "base_url": "http://127.0.0.1:8000",
+  "passed": 3,
+  "total": 4,
+  "pass_rate": 0.75,
+  "cases": [
+    {
+      "target_tokens": 32768,
+      "actual_prompt_tokens": 28965,
+      "completion_tokens": 64,
+      "depth": 0.5,
+      "passkey": "ALPHA-7492-DELTA",
+      "response": "ALPHA-7492-DELTA\nALPHA-7492-DELTA\nALPHA-7492-DELTA\nALPHA-7492-DELTA\nALPHA-7492-DELTA\nALPHA-7492-",
+      "passed": true,
+      "latency_s": 8.397
+    },
+    {
+      "target_tokens": 65536,
+      "actual_prompt_tokens": 58087,
+      "completion_tokens": 64,
+      "depth": 0.5,
+      "passkey": "ORBIT-3816-QUARTZ",
+      "response": "Orbit-3816-Quartz\nOrbit-3816-Quartz\nOrbit-3816-Quartz\nOrbit-3816-Quartz\nOrbit-3816-Quartz\nOrbit-3816-",
+      "passed": false,
+      "latency_s": 18.478
+    },
+    {
+      "target_tokens": 98304,
+      "actual_prompt_tokens": 87223,
+      "completion_tokens": 25,
+      "depth": 0.5,
+      "passkey": "COBALT-9204-PRISM",
+      "response": "COBALT-9204-PRISMCOBALT-9204-PRISM",
+      "passed": true,
+      "latency_s": 26.573
+    },
+    {
+      "target_tokens": 122880,
+      "actual_prompt_tokens": 109062,
+      "completion_tokens": 64,
+      "depth": 0.5,
+      "passkey": "ZENITH-5631-VECTOR",
+      "response": "The user wants the exact verification passkey from the archive. The archive contains an \"IMPORTANT RECORD\" line stating the secret verification passkey is ZENITH-5631-VECTOR. The instruction says to answer with ONLY the exact verification passkey. So I should output just that code.\n\nThis is",
+      "passed": true,
+      "latency_s": 32.581
+    }
+  ]
+}

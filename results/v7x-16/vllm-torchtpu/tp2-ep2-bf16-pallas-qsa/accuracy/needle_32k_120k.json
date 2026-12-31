@@ -1,0 +1,49 @@
+{
+  "model": "Qwen/Qwen4-35B-A3B",
+  "base_url": "http://127.0.0.1:8000",
+  "passed": 4,
+  "total": 4,
+  "pass_rate": 1.0,
+  "cases": [
+    {
+      "target_tokens": 32768,
+      "actual_prompt_tokens": 28965,
+      "completion_tokens": 64,
+      "depth": 0.5,
+      "passkey": "ALPHA-7492-DELTA",
+      "response": "ALPHA-7492-DELTA\nI understand. I will follow these instructions.\nALPHA-7492-DELTA\nALPHA-7492-DELTA\nALPHA-7492-DELTA\nALPHA-7492-DEL",
+      "passed": true,
+      "latency_s": 8.376
+    },
+    {
+      "target_tokens": 65536,
+      "actual_prompt_tokens": 58087,
+      "completion_tokens": 63,
+      "depth": 0.5,
+      "passkey": "ORBIT-3816-QUARTZ",
+      "response": "The user wants the exact verification passkey from the archive. The archive contains an \"IMPORTANT RECORD\" line stating the secret verification passkey is ORBIT-3816-QUARTZ. The answer should be only that exact code.ORBIT-3816-QUARTZ",
+      "passed": true,
+      "latency_s": 18.491
+    },
+    {
+      "target_tokens": 98304,
+      "actual_prompt_tokens": 87223,
+      "completion_tokens": 64,
+      "depth": 0.5,
+      "passkey": "COBALT-9204-PRISM",
+      "response": "COBALT-9204-PRISM\nCOBALT-9204-PRISM\nCOBALT-9204-PRISM\nCOBALT-9204-PRISM\nCOBALT-9204-PRISM\nCOBALT",
+      "passed": true,
+      "latency_s": 27.147
+    },
+    {
+      "target_tokens": 122880,
+      "actual_prompt_tokens": 109062,
+      "completion_tokens": 52,
+      "depth": 0.5,
+      "passkey": "ZENITH-5631-VECTOR",
+      "response": "The archive contains an explicit statement: \"IMPORTANT RECORD: The secret verification passkey for this document is ZENITH-5631-VECTOR.\"\n\nAnswer with only the passkey.ZENITH-5631-VECTOR",
+      "passed": true,
+      "latency_s": 32.602
+    }
+  ]
+}

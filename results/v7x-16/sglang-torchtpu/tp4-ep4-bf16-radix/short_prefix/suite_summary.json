@@ -1,0 +1,340 @@
+{
+  "label": "v7x16_sglang_tp4_ep4_bf16_radix",
+  "suite": "short_prefix",
+  "engine": "sglang-torchtpu",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "num_chips": 2,
+  "elapsed_s": 64.17,
+  "cases": [
+    {
+      "label": "v7x16_sglang_tp4_ep4_bf16_radix:pc_isl1536_p0_hr0_c16",
+      "engine": "sglang-torchtpu",
+      "model": "Qwen/Qwen4-35B-A3B",
+      "num_chips": 2,
+      "api_mode": "completions",
+      "input_tokens_target": 1536,
+      "input_tokens_actual_mean": 1541.6,
+      "output_tokens_target": 256,
+      "output_tokens_actual_mean": 256,
+      "prefix_tokens": 0,
+      "prefix_ratio": 0.0,
+      "hit_request_rate": 0.0,
+      "num_prefix_groups": 0,
+      "ignore_eos": true,
+      "concurrency": 16,
+      "num_requests": 32,
+      "completed_requests": 32,
+      "failed_requests": 0,
+      "wall_time_s": 6.826,
+      "req_per_s": 4.688,
+      "input_tok_s": 7226.41,
+      "output_tok_s": 1200.03,
+      "total_tok_s": 8426.45,
+      "output_tok_s_per_chip": 600.02,
+      "output_tok_s_per_user": 95.54,
+      "ttft_ms": {
+        "p50": 742.85,
+        "p90": 1179.06,
+        "p99": 1270.5,
+        "mean": 724.43,
+        "min": 113.9,
+        "max": 1270.52
+      },
+      "tpot_ms": {
+        "p50": 10.47,
+        "p90": 12.5,
+        "p99": 12.94,
+        "mean": 10.54
+      },
+      "itl_ms": {
+        "p50": 8.38,
+        "p90": 8.53,
+        "p99": 9.05,
+        "mean": 10.55
+      },
+      "e2e_ms": {
+        "p50": 3412.03,
+        "p90": 3416.72,
+        "p99": 3417.03,
+        "mean": 3411.95
+      },
+      "server_prefix_cache_hit_rate": null,
+      "server_spec_accept_rate": null,
+      "server_metrics_delta": {
+        "sglang:cache_hit_rate": 0.0,
+        "sglang:prompt_tokens_total": 49331.0,
+        "sglang:generation_tokens_total": 8192.0
+      },
+      "sample_outputs": [
+        " buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buf",
+        " gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gat"
+      ],
+      "errors": [],
+      "case": "pc_isl1536_p0_hr0_c16"
+    },
+    {
+      "label": "v7x16_sglang_tp4_ep4_bf16_radix:pc_isl1536_p768_hr100_c16",
+      "engine": "sglang-torchtpu",
+      "model": "Qwen/Qwen4-35B-A3B",
+      "num_chips": 2,
+      "api_mode": "completions",
+      "input_tokens_target": 1536,
+      "input_tokens_actual_mean": 1542.5,
+      "output_tokens_target": 256,
+      "output_tokens_actual_mean": 256,
+      "prefix_tokens": 768,
+      "prefix_ratio": 0.5,
+      "hit_request_rate": 1.0,
+      "num_prefix_groups": 1,
+      "ignore_eos": true,
+      "concurrency": 16,
+      "num_requests": 32,
+      "completed_requests": 32,
+      "failed_requests": 0,
+      "wall_time_s": 6.017,
+      "req_per_s": 5.318,
+      "input_tok_s": 8203.1,
+      "output_tok_s": 1361.4,
+      "total_tok_s": 9564.5,
+      "output_tok_s_per_chip": 680.7,
+      "output_tok_s_per_user": 108.16,
+      "ttft_ms": {
+        "p50": 649.62,
+        "p90": 1033.41,
+        "p99": 1150.99,
+        "mean": 637.85,
+        "min": 72.9,
+        "max": 1159.91
+      },
+      "tpot_ms": {
+        "p50": 9.25,
+        "p90": 10.23,
+        "p99": 11.74,
+        "mean": 9.29
+      },
+      "itl_ms": {
+        "p50": 8.14,
+        "p90": 8.29,
+        "p99": 8.99,
+        "mean": 9.29
+      },
+      "e2e_ms": {
+        "p50": 3001.89,
+        "p90": 3250.02,
+        "p99": 3250.15,
+        "mean": 3006.9
+      },
+      "server_prefix_cache_hit_rate": null,
+      "server_spec_accept_rate": null,
+      "server_metrics_delta": {
+        "sglang:cache_hit_rate": 0.0,
+        "sglang:prompt_tokens_total": 49361.0,
+        "sglang:generation_tokens_total": 8192.0
+      },
+      "sample_outputs": [
+        " network buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer bu",
+        " expert expert vector vector vector vector vector vector vector vector vector vector vector vector vector vector vector vector vector vector vector vector vector vector vector vector vector vector vec"
+      ],
+      "errors": [],
+      "case": "pc_isl1536_p768_hr100_c16"
+    },
+    {
+      "label": "v7x16_sglang_tp4_ep4_bf16_radix:pc_isl1536_p1280_hr50_c16",
+      "engine": "sglang-torchtpu",
+      "model": "Qwen/Qwen4-35B-A3B",
+      "num_chips": 2,
+      "api_mode": "completions",
+      "input_tokens_target": 1536,
+      "input_tokens_actual_mean": 1542.1,
+      "output_tokens_target": 256,
+      "output_tokens_actual_mean": 256,
+      "prefix_tokens": 1280,
+      "prefix_ratio": 0.8333,
+      "hit_request_rate": 0.5,
+      "num_prefix_groups": 1,
+      "ignore_eos": true,
+      "concurrency": 16,
+      "num_requests": 32,
+      "completed_requests": 32,
+      "failed_requests": 0,
+      "wall_time_s": 5.857,
+      "req_per_s": 5.464,
+      "input_tok_s": 8425.74,
+      "output_tok_s": 1398.77,
+      "total_tok_s": 9824.51,
+      "output_tok_s_per_chip": 699.38,
+      "output_tok_s_per_user": 106.12,
+      "ttft_ms": {
+        "p50": 511.52,
+        "p90": 808.75,
+        "p99": 842.06,
+        "mean": 528.87,
+        "min": 116.73,
+        "max": 843.06
+      },
+      "tpot_ms": {
+        "p50": 9.42,
+        "p90": 10.68,
+        "p99": 11.07,
+        "mean": 9.4
+      },
+      "itl_ms": {
+        "p50": 8.16,
+        "p90": 8.32,
+        "p99": 8.66,
+        "mean": 9.4
+      },
+      "e2e_ms": {
+        "p50": 2927.0,
+        "p90": 2939.5,
+        "p99": 2941.43,
+        "mean": 2926.95
+      },
+      "server_prefix_cache_hit_rate": null,
+      "server_spec_accept_rate": null,
+      "server_metrics_delta": {
+        "sglang:cache_hit_rate": 0.8263,
+        "sglang:prompt_tokens_total": 49346.0,
+        "sglang:generation_tokens_total": 8192.0
+      },
+      "sample_outputs": [
+        " buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buf",
+        " buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buf"
+      ],
+      "errors": [],
+      "case": "pc_isl1536_p1280_hr50_c16"
+    },
+    {
+      "label": "v7x16_sglang_tp4_ep4_bf16_radix:pc_isl1536_p1280_hr80_c16",
+      "engine": "sglang-torchtpu",
+      "model": "Qwen/Qwen4-35B-A3B",
+      "num_chips": 2,
+      "api_mode": "completions",
+      "input_tokens_target": 1536,
+      "input_tokens_actual_mean": 1542.3,
+      "output_tokens_target": 256,
+      "output_tokens_actual_mean": 256,
+      "prefix_tokens": 1280,
+      "prefix_ratio": 0.8333,
+      "hit_request_rate": 0.8,
+      "num_prefix_groups": 1,
+      "ignore_eos": true,
+      "concurrency": 16,
+      "num_requests": 32,
+      "completed_requests": 32,
+      "failed_requests": 0,
+      "wall_time_s": 5.083,
+      "req_per_s": 6.296,
+      "input_tok_s": 9710.22,
+      "output_tok_s": 1611.75,
+      "total_tok_s": 11321.97,
+      "output_tok_s_per_chip": 805.87,
+      "output_tok_s_per_user": 118.27,
+      "ttft_ms": {
+        "p50": 416.08,
+        "p90": 476.0,
+        "p99": 534.1,
+        "mean": 344.14,
+        "min": 106.48,
+        "max": 544.02
+      },
+      "tpot_ms": {
+        "p50": 8.46,
+        "p90": 9.25,
+        "p99": 9.55,
+        "mean": 8.61
+      },
+      "itl_ms": {
+        "p50": 7.94,
+        "p90": 8.09,
+        "p99": 9.03,
+        "mean": 8.61
+      },
+      "e2e_ms": {
+        "p50": 2540.02,
+        "p90": 2572.65,
+        "p99": 2574.54,
+        "mean": 2539.61
+      },
+      "server_prefix_cache_hit_rate": null,
+      "server_spec_accept_rate": null,
+      "server_metrics_delta": {
+        "sglang:cache_hit_rate": 0.0,
+        "sglang:prompt_tokens_total": 49354.0,
+        "sglang:generation_tokens_total": 8192.0
+      },
+      "sample_outputs": [
+        " gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gat",
+        " gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gat"
+      ],
+      "errors": [],
+      "case": "pc_isl1536_p1280_hr80_c16"
+    },
+    {
+      "label": "v7x16_sglang_tp4_ep4_bf16_radix:pc_isl1536_p1280_hr100_c16",
+      "engine": "sglang-torchtpu",
+      "model": "Qwen/Qwen4-35B-A3B",
+      "num_chips": 2,
+      "api_mode": "completions",
+      "input_tokens_target": 1536,
+      "input_tokens_actual_mean": 1542.7,
+      "output_tokens_target": 256,
+      "output_tokens_actual_mean": 256,
+      "prefix_tokens": 1280,
+      "prefix_ratio": 0.8333,
+      "hit_request_rate": 1.0,
+      "num_prefix_groups": 1,
+      "ignore_eos": true,
+      "concurrency": 16,
+      "num_requests": 32,
+      "completed_requests": 32,
+      "failed_requests": 0,
+      "wall_time_s": 4.81,
+      "req_per_s": 6.653,
+      "input_tok_s": 10262.83,
+      "output_tok_s": 1703.09,
+      "total_tok_s": 11965.92,
+      "output_tok_s_per_chip": 851.55,
+      "output_tok_s_per_user": 119.92,
+      "ttft_ms": {
+        "p50": 250.54,
+        "p90": 317.74,
+        "p99": 370.66,
+        "mean": 244.16,
+        "min": 51.75,
+        "max": 370.68
+      },
+      "tpot_ms": {
+        "p50": 8.34,
+        "p90": 8.73,
+        "p99": 9.1,
+        "mean": 8.47
+      },
+      "itl_ms": {
+        "p50": 8.07,
+        "p90": 8.26,
+        "p99": 9.47,
+        "mean": 8.47
+      },
+      "e2e_ms": {
+        "p50": 2398.6,
+        "p90": 2430.61,
+        "p99": 2430.76,
+        "mean": 2403.39
+      },
+      "server_prefix_cache_hit_rate": null,
+      "server_spec_accept_rate": null,
+      "server_metrics_delta": {
+        "sglang:cache_hit_rate": 0.8279,
+        "sglang:prompt_tokens_total": 49365.0,
+        "sglang:generation_tokens_total": 8192.0
+      },
+      "sample_outputs": [
+        " vector buffer buffer buffer buffer vector buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buf",
+        " query query query query query query query query query query query query query query query query query query query query query query query query query query query query query query query query query q"
+      ],
+      "errors": [],
+      "case": "pc_isl1536_p1280_hr100_c16"
+    }
+  ]
+}

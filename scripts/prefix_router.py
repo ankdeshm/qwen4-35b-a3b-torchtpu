@@ -30,7 +30,7 @@ class PrefixRouter:
         self.session: aiohttp.ClientSession | None = None
 
     async def start(self) -> None:
-        conn = aiohttp.TCPConnector(limit=1024)
+        conn = aiohttp.TCPConnector(limit=0)
         self.session = aiohttp.ClientSession(connector=conn, timeout=aiohttp.ClientTimeout(total=900))
 
     async def close(self) -> None:
@@ -85,6 +85,21 @@ class PrefixRouter:
                 return resp
         finally:
             self._inflight[idx] -= 1
+
+    async def handle_broadcast(self, request: web.Request) -> web.Response:
+        assert self.session is not None
+        body = await request.read()
+        headers = {k: v for k, v in request.headers.items() if k.lower() not in ("host", "content-length")}
+        statuses = []
+        for b in self.backends:
+            try:
+                async with self.session.request(request.method, f"{b}{request.path_qs}", data=body, headers=headers) as r:
+                    await r.read()
+                    statuses.append(r.status)
+            except Exception:
+                statuses.append(0)
+        ok = all(200 <= s < 300 for s in statuses)
+        return web.json_response({"statuses": statuses}, status=200 if ok else 502)
 
     async def handle_health(self, request: web.Request) -> web.Response:
         assert self.session is not None
@@ -149,6 +164,8 @@ def main() -> None:
     app.on_cleanup.append(lambda _: router.close())
     app.router.add_get("/health", router.handle_health)
     app.router.add_get("/metrics", router.handle_metrics)
+    app.router.add_post("/flush_cache", router.handle_broadcast)
+    app.router.add_post("/reset_prefix_cache", router.handle_broadcast)
     app.router.add_route("*", "/{path:.*}", router.handle_proxy)
     web.run_app(app, host=args.host, port=args.port, access_log=None)
 

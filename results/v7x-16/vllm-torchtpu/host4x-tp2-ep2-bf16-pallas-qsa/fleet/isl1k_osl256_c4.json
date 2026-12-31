@@ -1,0 +1,79 @@
+{
+  "label": "v7x16_host4x_tp2_zero_ici_pallas:isl1k_osl256_c4",
+  "engine": "vllm-torchtpu",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "num_chips": 4,
+  "api_mode": "completions",
+  "input_tokens_target": 1024,
+  "input_tokens_actual_mean": 1029.3,
+  "output_tokens_target": 256,
+  "output_tokens_actual_mean": 256,
+  "prefix_tokens": 0,
+  "prefix_ratio": 0.0,
+  "hit_request_rate": 0.0,
+  "num_prefix_groups": 0,
+  "ignore_eos": true,
+  "concurrency": 4,
+  "num_requests": 16,
+  "completed_requests": 16,
+  "failed_requests": 0,
+  "wall_time_s": 6.869,
+  "req_per_s": 2.329,
+  "input_tok_s": 2397.68,
+  "output_tok_s": 596.33,
+  "total_tok_s": 2994.01,
+  "output_tok_s_per_chip": 149.08,
+  "output_tok_s_per_user": 158.75,
+  "ttft_ms": {
+    "p50": 76.98,
+    "p90": 127.7,
+    "p99": 137.58,
+    "mean": 88.32,
+    "min": 70.66,
+    "max": 139.25
+  },
+  "tpot_ms": {
+    "p50": 6.3,
+    "p90": 6.55,
+    "p99": 6.73,
+    "mean": 6.26
+  },
+  "itl_ms": {
+    "p50": 6.15,
+    "p90": 6.36,
+    "p99": 7.02,
+    "mean": 6.26
+  },
+  "e2e_ms": {
+    "p50": 1691.78,
+    "p90": 1765.1,
+    "p99": 1792.28,
+    "mean": 1684.76
+  },
+  "server_prefix_cache_hit_rate": 0.0,
+  "server_spec_accept_rate": null,
+  "server_metrics_delta": {
+    "vllm:external_prefix_cache_hits_created": 0.0,
+    "vllm:external_prefix_cache_hits_total": 0.0,
+    "vllm:external_prefix_cache_queries_created": 0.0,
+    "vllm:external_prefix_cache_queries_total": 0.0,
+    "vllm:generation_tokens_total": 4096.0,
+    "vllm:kv_cache_usage_perc": 0.0,
+    "vllm:num_preemptions_created": 0.0,
+    "vllm:num_preemptions_total": 0.0,
+    "vllm:prefix_cache_hits_created": 0.0,
+    "vllm:prefix_cache_hits_total": 0.0,
+    "vllm:prefix_cache_queries_created": 0.0,
+    "vllm:prefix_cache_queries_total": 16469.0,
+    "vllm:prompt_tokens_total": 16469.0,
+    "vllm:request_num_preemptions_bucket": 128.0,
+    "vllm:request_num_preemptions_count": 16.0,
+    "vllm:request_num_preemptions_created": 0.0,
+    "vllm:request_num_preemptions_sum": 0.0
+  },
+  "sample_outputs": [
+    " gather gather gather gather\n\n# \u4e3a\u4ec0\u4e48 MoE \u7684\u7a00\u758f\u6fc0\u6d3b\u4e0d\u7b49\u4e8e\u4f4e\u8ba1\u7b97\u91cf\n\nMoE \u7a00\u758f\u6fc0\u6d3b\u964d\u4f4e\u6bcf token \u6fc0\u6d3b\u53c2\u6570\uff0c\u4f46\u8def\u7531\u3001\u4e13\u5bb6\u8ba1\u7b97\u3001\u901a\u4fe1\u548c\u8d1f\u8f7d\u5747\u8861\u53ef\u80fd\u62b5\u6d88\u6536\u76ca\u3002\u672c\u6587\u89e3\u91ca\u7a00\u758f\u6fc0\u6d3b\u4e0e\u603b\u8ba1\u7b97\u91cf\u7684\u5173\u7cfb\u3002\n\nMoE \u7a00\u758f\u6fc0\u6d3b\u964d\u4f4e\u6bcf token \u6fc0\u6d3b\u53c2\u6570\uff0c\u4f46\u8def\u7531\u3001\u4e13\u5bb6\u8ba1\u7b97\u3001\u901a\u4fe1\u548c\u8d1f\u8f7d\u5747\u8861\u53ef\u80fd\u62b5\u6d88\u6536\u76ca\u3002\u672c\u6587\u89e3\u91ca\u7a00\u758f\u6fc0\u6d3b\u4e0e\u603b\u8ba1\u7b97\u91cf\u7684\u5173\u7cfb\u3002\n\nMoE \u7a00\u758f\u6fc0\u6d3b\u964d\u4f4e\u6bcf toke",
+    " lookup lookup lookup lookup lookup lookup lookup lookup lookup lookup lookup lookup lookup lookup lookup lookup lookup lookup lookup lookup lookup lookup lookup lookup lookup lookup lookup lookup loo"
+  ],
+  "errors": []
+}

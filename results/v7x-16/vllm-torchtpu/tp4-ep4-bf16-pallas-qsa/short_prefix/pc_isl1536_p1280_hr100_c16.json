@@ -1,0 +1,79 @@
+{
+  "label": "v7x16_tp4_ep4_pallas:pc_isl1536_p1280_hr100_c16",
+  "engine": "vllm-torchtpu",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "num_chips": 2,
+  "api_mode": "completions",
+  "input_tokens_target": 1536,
+  "input_tokens_actual_mean": 1542.7,
+  "output_tokens_target": 256,
+  "output_tokens_actual_mean": 256,
+  "prefix_tokens": 1280,
+  "prefix_ratio": 0.8333,
+  "hit_request_rate": 1.0,
+  "num_prefix_groups": 1,
+  "ignore_eos": true,
+  "concurrency": 16,
+  "num_requests": 32,
+  "completed_requests": 32,
+  "failed_requests": 0,
+  "wall_time_s": 5.118,
+  "req_per_s": 6.252,
+  "input_tok_s": 9645.16,
+  "output_tok_s": 1600.59,
+  "total_tok_s": 11245.75,
+  "output_tok_s_per_chip": 800.3,
+  "output_tok_s_per_user": 109.75,
+  "ttft_ms": {
+    "p50": 204.95,
+    "p90": 277.34,
+    "p99": 277.58,
+    "mean": 191.29,
+    "min": 38.43,
+    "max": 277.61
+  },
+  "tpot_ms": {
+    "p50": 9.11,
+    "p90": 9.69,
+    "p99": 9.79,
+    "mean": 9.27
+  },
+  "itl_ms": {
+    "p50": 9.07,
+    "p90": 9.28,
+    "p99": 9.66,
+    "mean": 9.27
+  },
+  "e2e_ms": {
+    "p50": 2541.09,
+    "p90": 2600.8,
+    "p99": 2601.03,
+    "mean": 2555.37
+  },
+  "server_prefix_cache_hit_rate": 0.7053,
+  "server_spec_accept_rate": null,
+  "server_metrics_delta": {
+    "vllm:kv_cache_usage_perc": 0.0,
+    "vllm:prefix_cache_queries_total": 49365.0,
+    "vllm:prefix_cache_queries_created": 0.0,
+    "vllm:prefix_cache_hits_total": 34816.0,
+    "vllm:prefix_cache_hits_created": 0.0,
+    "vllm:external_prefix_cache_queries_total": 0.0,
+    "vllm:external_prefix_cache_queries_created": 0.0,
+    "vllm:external_prefix_cache_hits_total": 0.0,
+    "vllm:external_prefix_cache_hits_created": 0.0,
+    "vllm:num_preemptions_total": 0.0,
+    "vllm:num_preemptions_created": 0.0,
+    "vllm:prompt_tokens_total": 49365.0,
+    "vllm:generation_tokens_total": 8192.0,
+    "vllm:request_num_preemptions_bucket": 256.0,
+    "vllm:request_num_preemptions_count": 32.0,
+    "vllm:request_num_preemptions_sum": 0.0,
+    "vllm:request_num_preemptions_created": 0.0
+  },
+  "sample_outputs": [
+    " vector network buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer bu",
+    " network network network network network network network network network network network network network network network network network network network network network network network network network"
+  ],
+  "errors": []
+}

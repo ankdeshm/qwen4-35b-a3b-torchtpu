@@ -1,0 +1,49 @@
+{
+  "model": "Qwen/Qwen4-35B-A3B",
+  "base_url": "http://127.0.0.1:8001",
+  "passed": 4,
+  "total": 4,
+  "pass_rate": 1.0,
+  "cases": [
+    {
+      "target_tokens": 32768,
+      "actual_prompt_tokens": 28965,
+      "completion_tokens": 13,
+      "depth": 0.5,
+      "passkey": "ALPHA-7492-DELTA",
+      "response": "ALPHA-7492-DELTA",
+      "passed": true,
+      "latency_s": 2.517
+    },
+    {
+      "target_tokens": 65536,
+      "actual_prompt_tokens": 58087,
+      "completion_tokens": 60,
+      "depth": 0.5,
+      "passkey": "ORBIT-3816-QUARTZ",
+      "response": "The user wants the exact verification passkey. The archive contains an \"IMPORTANT RECORD\" line stating the secret verification passkey is ORBIT-3816-QUARTZ. The answer should be only that exact code.ORBIT-3816-QUARTZ",
+      "passed": true,
+      "latency_s": 8.267
+    },
+    {
+      "target_tokens": 98304,
+      "actual_prompt_tokens": 87223,
+      "completion_tokens": 64,
+      "depth": 0.5,
+      "passkey": "COBALT-9204-PRISM",
+      "response": "COBALT-9204-PRISM\n\nThe user asks for the exact verification passkey only. The archive contains an explicit \"IMPORTANT RECORD\" line stating the secret verification passkey is COBALT-9204-PRISM. The repeated filler sentences are noise. The answer should be",
+      "passed": true,
+      "latency_s": 15.878
+    },
+    {
+      "target_tokens": 120000,
+      "actual_prompt_tokens": 106502,
+      "completion_tokens": 64,
+      "depth": 0.5,
+      "passkey": "ZENITH-5631-VECTOR",
+      "response": "The user wants the exact verification passkey from the archive. The archive contains an \"IMPORTANT RECORD\" line stating the secret verification passkey is ZENITH-5631-VECTOR. The instruction says to answer with ONLY the exact verification passkey. So the answer is ZENITH-563",
+      "passed": true,
+      "latency_s": 21.594
+    }
+  ]
+}

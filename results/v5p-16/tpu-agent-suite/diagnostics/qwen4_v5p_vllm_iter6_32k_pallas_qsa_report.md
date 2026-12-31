@@ -192,7 +192,7 @@ All metrics below are **static, modelled schedule** properties from `xprof get_l
 
 ## 6. Deterministic Roofline-Gap Attribution (`sol_analyzer --e2e_gaps`)
 
-Saved to [`iter6_32k/sol/sol_e2e_gaps.json`](file://~/.tpu-agent-suite/runs/20261226T014831Z-c3671126c4cb/artifacts/tpu-diagnostics/iter6_32k/sol/sol_e2e_gaps.json) (`v5p=2x2x1`, `TP4xDP1·EP1xETP4`, BF16, `isl=32768`, `osl=64`, `chunk_budget=8192`, auto-aligned `c=16` for 16-tok decode bucket):
+Saved to `iter6_32k/sol/sol_e2e_gaps.json` (`v5p=2x2x1`, `TP4xDP1·EP1xETP4`, BF16, `isl=32768`, `osl=64`, `chunk_budget=8192`, auto-aligned `c=16` for 16-tok decode bucket):
 
 - **Modelled Coverage & Ceilings:** `coverage_pct = 25.2%` (**up 6.6×** from `3.84%` in Iter 1B!), `predicted_e2e_tps = 42.9 tok/s` (up from `25.4 tok/s`), `current_config_sol_tps = 179.0 tok/s` (`achieved_pct_current_sol = 23.9%`, up from `4.2%`), `target_sol_tps = 449.0 tok/s` (`achieved_pct_target_sol = 9.5%`, up from `1.8%`).
 - **`stopping_signal`:** `continue_recommended = true`, `low_coverage_guard = true` (because `sol_analyzer` does not analytically model Hyper-Connections, Pallas QSA `conditional.47`, or Layer-2 PLE — `unmodeled_upper_bound_pct = 74.8%`, led by `ovh_unmodeled` `47.93%` = Hyper-Connections + QSA, `ovh_runtime` `18.16%` = PLE SC gather + HC `to_copy` + MoE glue, and `ovh_impl_coll` `8.64%` = TP `all-reduce`), `top_actionable_gap_key = "moe_gate_up"` (`5.69%`, `route: "kernel"`).

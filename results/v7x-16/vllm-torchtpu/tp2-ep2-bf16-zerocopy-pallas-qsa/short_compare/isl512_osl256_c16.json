@@ -1,0 +1,79 @@
+{
+  "label": "v7x16_tp2_pallas_opt:isl512_osl256_c16",
+  "engine": "vllm-torchtpu",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "num_chips": 1,
+  "api_mode": "completions",
+  "input_tokens_target": 512,
+  "input_tokens_actual_mean": 517.5,
+  "output_tokens_target": 256,
+  "output_tokens_actual_mean": 256,
+  "prefix_tokens": 0,
+  "prefix_ratio": 0.0,
+  "hit_request_rate": 0.0,
+  "num_prefix_groups": 0,
+  "ignore_eos": true,
+  "concurrency": 16,
+  "num_requests": 32,
+  "completed_requests": 32,
+  "failed_requests": 0,
+  "wall_time_s": 6.109,
+  "req_per_s": 5.238,
+  "input_tok_s": 2710.91,
+  "output_tok_s": 1341.05,
+  "total_tok_s": 4051.95,
+  "output_tok_s_per_chip": 1341.05,
+  "output_tok_s_per_user": 91.37,
+  "ttft_ms": {
+    "p50": 258.37,
+    "p90": 267.86,
+    "p99": 268.27,
+    "mean": 249.39,
+    "min": 47.87,
+    "max": 268.36
+  },
+  "tpot_ms": {
+    "p50": 10.94,
+    "p90": 10.95,
+    "p99": 11.73,
+    "mean": 10.99
+  },
+  "itl_ms": {
+    "p50": 10.99,
+    "p90": 11.63,
+    "p99": 12.12,
+    "mean": 10.99
+  },
+  "e2e_ms": {
+    "p50": 3049.39,
+    "p90": 3058.83,
+    "p99": 3058.94,
+    "mean": 3052.77
+  },
+  "server_prefix_cache_hit_rate": 0.0,
+  "server_spec_accept_rate": null,
+  "server_metrics_delta": {
+    "vllm:kv_cache_usage_perc": 0.0,
+    "vllm:prefix_cache_queries_total": 16560.0,
+    "vllm:prefix_cache_queries_created": 0.0,
+    "vllm:prefix_cache_hits_total": 0.0,
+    "vllm:prefix_cache_hits_created": 0.0,
+    "vllm:external_prefix_cache_queries_total": 0.0,
+    "vllm:external_prefix_cache_queries_created": 0.0,
+    "vllm:external_prefix_cache_hits_total": 0.0,
+    "vllm:external_prefix_cache_hits_created": 0.0,
+    "vllm:num_preemptions_total": 0.0,
+    "vllm:num_preemptions_created": 0.0,
+    "vllm:prompt_tokens_total": 16560.0,
+    "vllm:generation_tokens_total": 8192.0,
+    "vllm:request_num_preemptions_bucket": 256.0,
+    "vllm:request_num_preemptions_count": 32.0,
+    "vllm:request_num_preemptions_sum": 0.0,
+    "vllm:request_num_preemptions_created": 0.0
+  },
+  "sample_outputs": [
+    " gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gat",
+    " gather gather gather gather gather gather gather gather\n\n# GPU Cluster for LLM Inference: Tensor Parallelism and KV Cache\n\nA GPU cluster for LLM inference splits one model across multiple accelerator"
+  ],
+  "errors": []
+}

@@ -1,0 +1,79 @@
+{
+  "label": "v7x16_fleet_4x_tp8_bf16_pallas:isl1k_osl960_c256_r3",
+  "engine": "vllm-torchtpu",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "num_chips": 16,
+  "api_mode": "completions",
+  "input_tokens_target": 1024,
+  "input_tokens_actual_mean": 1030.7,
+  "output_tokens_target": 960,
+  "output_tokens_actual_mean": 960,
+  "prefix_tokens": 0,
+  "prefix_ratio": 0.0,
+  "hit_request_rate": 0.0,
+  "num_prefix_groups": 0,
+  "ignore_eos": true,
+  "concurrency": 256,
+  "num_requests": 512,
+  "completed_requests": 512,
+  "failed_requests": 0,
+  "wall_time_s": 24.632,
+  "req_per_s": 20.786,
+  "input_tok_s": 21423.05,
+  "output_tok_s": 19954.25,
+  "total_tok_s": 41377.31,
+  "output_tok_s_per_chip": 1247.14,
+  "output_tok_s_per_user": 81.67,
+  "ttft_ms": {
+    "p50": 404.35,
+    "p90": 884.11,
+    "p99": 1020.26,
+    "mean": 475.76,
+    "min": 58.21,
+    "max": 1034.2
+  },
+  "tpot_ms": {
+    "p50": 12.25,
+    "p90": 12.49,
+    "p99": 12.63,
+    "mean": 12.22
+  },
+  "itl_ms": {
+    "p50": 11.77,
+    "p90": 12.14,
+    "p99": 13.55,
+    "mean": 12.22
+  },
+  "e2e_ms": {
+    "p50": 12171.39,
+    "p90": 12607.19,
+    "p99": 12929.84,
+    "mean": 12191.74
+  },
+  "server_prefix_cache_hit_rate": 0.0,
+  "server_spec_accept_rate": null,
+  "server_metrics_delta": {
+    "vllm:external_prefix_cache_hits_created": 0.0,
+    "vllm:external_prefix_cache_hits_total": 0.0,
+    "vllm:external_prefix_cache_queries_created": 0.0,
+    "vllm:external_prefix_cache_queries_total": 0.0,
+    "vllm:generation_tokens_total": 491520.0,
+    "vllm:kv_cache_usage_perc": 0.0,
+    "vllm:num_preemptions_created": 0.0,
+    "vllm:num_preemptions_total": 0.0,
+    "vllm:prefix_cache_hits_created": 0.0,
+    "vllm:prefix_cache_hits_total": 0.0,
+    "vllm:prefix_cache_queries_created": 0.0,
+    "vllm:prefix_cache_queries_total": 527700.0,
+    "vllm:prompt_tokens_total": 527700.0,
+    "vllm:request_num_preemptions_bucket": 4096.0,
+    "vllm:request_num_preemptions_count": 512.0,
+    "vllm:request_num_preemptions_created": 0.0,
+    "vllm:request_num_preemptions_sum": 0.0
+  },
+  "sample_outputs": [
+    " gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gat",
+    " gather gather gather gather\n\nThe request is to read `/Users/niangjia/.qoderwork/workspace/msn162c5agpe2qqa/outputs/ai-coding-sources/00-\u7d22\u5f15\u4e0e\u9605\u8bfb\u6307\u5357.md` and then read the 10 files listed in its \u7b2c\u4e09\u68af\u961f secti"
+  ],
+  "errors": []
+}

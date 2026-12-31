@@ -1,0 +1,79 @@
+{
+  "label": "v7x16_tp2_pallas_opt:isl1k_osl256_c1",
+  "engine": "vllm-torchtpu",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "num_chips": 1,
+  "api_mode": "completions",
+  "input_tokens_target": 1024,
+  "input_tokens_actual_mean": 1029,
+  "output_tokens_target": 256,
+  "output_tokens_actual_mean": 256,
+  "prefix_tokens": 0,
+  "prefix_ratio": 0.0,
+  "hit_request_rate": 0.0,
+  "num_prefix_groups": 0,
+  "ignore_eos": true,
+  "concurrency": 1,
+  "num_requests": 4,
+  "completed_requests": 4,
+  "failed_requests": 0,
+  "wall_time_s": 7.874,
+  "req_per_s": 0.508,
+  "input_tok_s": 522.7,
+  "output_tok_s": 130.04,
+  "total_tok_s": 652.74,
+  "output_tok_s_per_chip": 130.04,
+  "output_tok_s_per_user": 134.29,
+  "ttft_ms": {
+    "p50": 69.95,
+    "p90": 70.32,
+    "p99": 70.46,
+    "mean": 69.97,
+    "min": 69.51,
+    "max": 70.48
+  },
+  "tpot_ms": {
+    "p50": 7.45,
+    "p90": 7.45,
+    "p99": 7.45,
+    "mean": 7.45
+  },
+  "itl_ms": {
+    "p50": 7.44,
+    "p90": 7.54,
+    "p99": 8.0,
+    "mean": 7.45
+  },
+  "e2e_ms": {
+    "p50": 1968.9,
+    "p90": 1969.49,
+    "p99": 1969.61,
+    "mean": 1968.55
+  },
+  "server_prefix_cache_hit_rate": 0.0,
+  "server_spec_accept_rate": null,
+  "server_metrics_delta": {
+    "vllm:kv_cache_usage_perc": 0.0,
+    "vllm:prefix_cache_queries_total": 4116.0,
+    "vllm:prefix_cache_queries_created": 0.0,
+    "vllm:prefix_cache_hits_total": 0.0,
+    "vllm:prefix_cache_hits_created": 0.0,
+    "vllm:external_prefix_cache_queries_total": 0.0,
+    "vllm:external_prefix_cache_queries_created": 0.0,
+    "vllm:external_prefix_cache_hits_total": 0.0,
+    "vllm:external_prefix_cache_hits_created": 0.0,
+    "vllm:num_preemptions_total": 0.0,
+    "vllm:num_preemptions_created": 0.0,
+    "vllm:prompt_tokens_total": 4116.0,
+    "vllm:generation_tokens_total": 1024.0,
+    "vllm:request_num_preemptions_bucket": 32.0,
+    "vllm:request_num_preemptions_count": 4.0,
+    "vllm:request_num_preemptions_sum": 0.0,
+    "vllm:request_num_preemptions_created": 0.0
+  },
+  "sample_outputs": [
+    " vector vector vector vector vector vector vector vector vector vector vector vector vector vector vector vector vector vector vector vector vector vector vector vector vector vector vector vector vec",
+    " gather gather gather gather\n\n# Attention-First Sparse Attention for Long-Context Inference\n\nSource: https://www.arxiv.org/abs/1506.02146\nAuthor: Research Team\nDate: June 24, 2016\nPages: 12\n\nLong-cont"
+  ],
+  "errors": []
+}

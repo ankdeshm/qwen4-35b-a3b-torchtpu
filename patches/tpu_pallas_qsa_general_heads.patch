@@ -1,0 +1,72 @@
+--- a/vllm_torchtpu/models/qwen4_exp/kernels/qsa.py	2026-12-31 01:17:38.450352264 +0000
++++ b/vllm_torchtpu/models/qwen4_exp/kernels/qsa.py	2026-12-31 01:17:38.493352221 +0000
+@@ -2204,8 +2204,8 @@
+     prefill_fused_ok = (
+         num_tokens >= _PREFILL_BQ_LO
+         and num_tokens % _PREFILL_BQ_LO == 0
+-        and num_heads == 4
+-        and index_q.shape[1] == 4
++        and num_heads in (2, 4, 8)
++        and index_q.shape[1] in (2, 4)
+         and blocks_per_page >= 128
+         and (tail_b == 0 or (tail_b > 0 and tail_b % 8 == 0 and 128 % tail_b == 0))
+         and (page_tokens % 128 == 0 or (page_tokens % 128) % 8 == 0)
+@@ -2228,26 +2228,48 @@
+                 _, rem_sp = state
+                 return jnp.max(_req_sparse_counts(rem_sp)) >= _PREFILL_BQ_LO
+ 
++            def _call_prefill_4h(q_in, iq_in, pos_in, mask_in, bt_row):
++                iq4 = (
++                    jnp.pad(iq_in, ((0, 0), (0, 4 - iq_in.shape[1]), (0, 0)))
++                    if iq_in.shape[1] < 4
++                    else iq_in
++                )
++                kw = dict(
++                    max_pages=max_pages,
++                    page_tokens=page_tokens,
++                    blocks_per_page=blocks_per_page,
++                    ratio=compress_ratio,
++                    topk_blocks=topk_blocks,
++                    scale=scale,
++                )
++                if q_in.shape[1] == 4:
++                    return _pallas_prefill_fused(
++                        q_in, iq4, pos_in, mask_in, bt_row, main_flat, idx_flat, kv_scales, **kw
++                    )
++                if q_in.shape[1] < 4:
++                    q4 = jnp.pad(q_in, ((0, 0), (0, 4 - q_in.shape[1]), (0, 0)))
++                    return _pallas_prefill_fused(
++                        q4, iq4, pos_in, mask_in, bt_row, main_flat, idx_flat, kv_scales, **kw
++                    )[:, : q_in.shape[1], :]
++                out_lo = _pallas_prefill_fused(
++                    q_in[:, :4, :], iq4, pos_in, mask_in, bt_row, main_flat, idx_flat, kv_scales, **kw
++                )
++                out_hi = _pallas_prefill_fused(
++                    q_in[:, 4:, :], iq4, pos_in, mask_in, bt_row, main_flat, idx_flat, kv_scales, **kw
++                )
++                return jnp.concatenate([out_lo, out_hi], axis=1)
++
+             def _prefill_body(state):
+                 cur_out, rem_sp = state
+                 counts = _req_sparse_counts(rem_sp)
+                 r_dom = jnp.argmax(counts)
+                 dom_mask = rem_sp & (request == r_dom)
+-                sp_out = _pallas_prefill_fused(
++                sp_out = _call_prefill_4h(
+                     q,
+                     index_q,
+                     jnp.where(dom_mask, positions, jnp.int32(0)),
+                     dom_mask,
+                     block_tables_2d[r_dom],
+-                    main_flat,
+-                    idx_flat,
+-                    kv_scales,
+-                    max_pages=max_pages,
+-                    page_tokens=page_tokens,
+-                    blocks_per_page=blocks_per_page,
+-                    ratio=compress_ratio,
+-                    topk_blocks=topk_blocks,
+-                    scale=scale,
+                 )
+                 next_out = jnp.where(dom_mask[:, None, None], sp_out, cur_out)
+                 next_rem = rem_sp & (~dom_mask)

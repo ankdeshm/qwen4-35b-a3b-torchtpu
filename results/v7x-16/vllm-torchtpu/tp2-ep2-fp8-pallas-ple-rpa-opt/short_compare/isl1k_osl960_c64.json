@@ -1,0 +1,79 @@
+{
+  "label": "v7x16_opt:isl1k_osl960_c64",
+  "engine": "vllm-torchtpu",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "num_chips": 1,
+  "api_mode": "completions",
+  "input_tokens_target": 1024,
+  "input_tokens_actual_mean": 1030.0,
+  "output_tokens_target": 960,
+  "output_tokens_actual_mean": 960,
+  "prefix_tokens": 0,
+  "prefix_ratio": 0.0,
+  "hit_request_rate": 0.0,
+  "num_prefix_groups": 0,
+  "ignore_eos": true,
+  "concurrency": 64,
+  "num_requests": 128,
+  "completed_requests": 128,
+  "failed_requests": 0,
+  "wall_time_s": 30.142,
+  "req_per_s": 4.247,
+  "input_tok_s": 4374.09,
+  "output_tok_s": 4076.76,
+  "total_tok_s": 8450.85,
+  "output_tok_s_per_chip": 4076.76,
+  "output_tok_s_per_user": 66.61,
+  "ttft_ms": {
+    "p50": 845.03,
+    "p90": 1701.04,
+    "p99": 2042.54,
+    "mean": 928.11,
+    "min": 141.91,
+    "max": 2042.67
+  },
+  "tpot_ms": {
+    "p50": 15.01,
+    "p90": 15.43,
+    "p99": 15.66,
+    "mean": 14.72
+  },
+  "itl_ms": {
+    "p50": 13.67,
+    "p90": 14.4,
+    "p99": 15.18,
+    "mean": 14.72
+  },
+  "e2e_ms": {
+    "p50": 15011.66,
+    "p90": 16099.32,
+    "p99": 16441.84,
+    "mean": 15047.45
+  },
+  "server_prefix_cache_hit_rate": 0.0,
+  "server_spec_accept_rate": null,
+  "server_metrics_delta": {
+    "vllm:kv_cache_usage_perc": 0.0,
+    "vllm:prefix_cache_queries_total": 131842.0,
+    "vllm:prefix_cache_queries_created": 0.0,
+    "vllm:prefix_cache_hits_total": 0.0,
+    "vllm:prefix_cache_hits_created": 0.0,
+    "vllm:external_prefix_cache_queries_total": 0.0,
+    "vllm:external_prefix_cache_queries_created": 0.0,
+    "vllm:external_prefix_cache_hits_total": 0.0,
+    "vllm:external_prefix_cache_hits_created": 0.0,
+    "vllm:num_preemptions_total": 0.0,
+    "vllm:num_preemptions_created": 0.0,
+    "vllm:prompt_tokens_total": 131842.0,
+    "vllm:generation_tokens_total": 122880.0,
+    "vllm:request_num_preemptions_bucket": 1024.0,
+    "vllm:request_num_preemptions_count": 128.0,
+    "vllm:request_num_preemptions_sum": 0.0,
+    "vllm:request_num_preemptions_created": 0.0
+  },
+  "sample_outputs": [
+    " gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gat",
+    " gradient buffer buffer buffer buffer\n\n# The AI Hardware Lottery: Why Your GPU Choice Matters More Than You Think\n\n\u00b7 \u00b7 6,140 words \u00b7 31 min read table of contents\n\nYou buy an NVIDIA GPU because everyo"
+  ],
+  "errors": []
+}

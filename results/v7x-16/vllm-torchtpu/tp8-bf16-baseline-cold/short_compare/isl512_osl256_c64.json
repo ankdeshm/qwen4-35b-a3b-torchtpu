@@ -1,0 +1,79 @@
+{
+  "label": "v7x16_tp8_bf16_nopc:isl512_osl256_c64",
+  "engine": "vllm-torchtpu",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "num_chips": 4,
+  "api_mode": "completions",
+  "input_tokens_target": 512,
+  "input_tokens_actual_mean": 518.0,
+  "output_tokens_target": 256,
+  "output_tokens_actual_mean": 256,
+  "prefix_tokens": 0,
+  "prefix_ratio": 0.0,
+  "hit_request_rate": 0.0,
+  "num_prefix_groups": 0,
+  "ignore_eos": true,
+  "concurrency": 64,
+  "num_requests": 128,
+  "completed_requests": 128,
+  "failed_requests": 0,
+  "wall_time_s": 9.624,
+  "req_per_s": 13.3,
+  "input_tok_s": 6889.03,
+  "output_tok_s": 3404.82,
+  "total_tok_s": 10293.86,
+  "output_tok_s_per_chip": 851.21,
+  "output_tok_s_per_user": 60.19,
+  "ttft_ms": {
+    "p50": 529.12,
+    "p90": 808.79,
+    "p99": 976.36,
+    "mean": 528.18,
+    "min": 80.77,
+    "max": 982.17
+  },
+  "tpot_ms": {
+    "p50": 16.61,
+    "p90": 17.74,
+    "p99": 18.13,
+    "mean": 16.74
+  },
+  "itl_ms": {
+    "p50": 15.24,
+    "p90": 15.79,
+    "p99": 46.7,
+    "mean": 16.74
+  },
+  "e2e_ms": {
+    "p50": 4770.37,
+    "p90": 5042.04,
+    "p99": 5047.76,
+    "mean": 4797.33
+  },
+  "server_prefix_cache_hit_rate": null,
+  "server_spec_accept_rate": null,
+  "server_metrics_delta": {
+    "vllm:kv_cache_usage_perc": 0.0,
+    "vllm:prefix_cache_queries_total": 0.0,
+    "vllm:prefix_cache_queries_created": 0.0,
+    "vllm:prefix_cache_hits_total": 0.0,
+    "vllm:prefix_cache_hits_created": 0.0,
+    "vllm:external_prefix_cache_queries_total": 0.0,
+    "vllm:external_prefix_cache_queries_created": 0.0,
+    "vllm:external_prefix_cache_hits_total": 0.0,
+    "vllm:external_prefix_cache_hits_created": 0.0,
+    "vllm:num_preemptions_total": 0.0,
+    "vllm:num_preemptions_created": 0.0,
+    "vllm:prompt_tokens_total": 66300.0,
+    "vllm:generation_tokens_total": 32768.0,
+    "vllm:request_num_preemptions_bucket": 1024.0,
+    "vllm:request_num_preemptions_count": 128.0,
+    "vllm:request_num_preemptions_sum": 0.0,
+    "vllm:request_num_preemptions_created": 0.0
+  },
+  "sample_outputs": [
+    " vector clock quantize quantize quantize quantize quantize quantize quantize quantize quantize quantize quantize quantize quantize quantize quantize quantize quantize quantize quantize quantize quanti",
+    " quantize quantize vector quantize quantize quantize quantize quantize quantize quantize quantize quantize quantize quantize quantize quantize quantize quantize quantize quantize quantize quantize qua"
+  ],
+  "errors": []
+}

@@ -1,0 +1,65 @@
+{
+  "label": "v7x16_sglang_tp2_ep2_bf16_radix_padded:isl1k_osl960_c64",
+  "engine": "sglang-torchtpu",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "num_chips": 1,
+  "api_mode": "completions",
+  "input_tokens_target": 1024,
+  "input_tokens_actual_mean": 1030.0,
+  "output_tokens_target": 960,
+  "output_tokens_actual_mean": 960,
+  "prefix_tokens": 0,
+  "prefix_ratio": 0.0,
+  "hit_request_rate": 0.0,
+  "num_prefix_groups": 0,
+  "ignore_eos": true,
+  "concurrency": 64,
+  "num_requests": 128,
+  "completed_requests": 128,
+  "failed_requests": 0,
+  "wall_time_s": 36.497,
+  "req_per_s": 3.507,
+  "input_tok_s": 3612.32,
+  "output_tok_s": 3366.9,
+  "total_tok_s": 6979.21,
+  "output_tok_s_per_chip": 3366.9,
+  "output_tok_s_per_user": 85.9,
+  "ttft_ms": {
+    "p50": 1753.9,
+    "p90": 13432.92,
+    "p99": 13828.75,
+    "mean": 4287.86,
+    "min": 101.08,
+    "max": 13852.9
+  },
+  "tpot_ms": {
+    "p50": 11.64,
+    "p90": 12.99,
+    "p99": 13.43,
+    "mean": 11.61
+  },
+  "itl_ms": {
+    "p50": 10.63,
+    "p90": 11.17,
+    "p99": 11.69,
+    "mean": 11.61
+  },
+  "e2e_ms": {
+    "p50": 12934.25,
+    "p90": 25841.04,
+    "p99": 25851.88,
+    "mean": 15421.66
+  },
+  "server_prefix_cache_hit_rate": null,
+  "server_spec_accept_rate": null,
+  "server_metrics_delta": {
+    "sglang:cache_hit_rate": 0.0,
+    "sglang:prompt_tokens_total": 131837.0,
+    "sglang:generation_tokens_total": 122880.0
+  },
+  "sample_outputs": [
+    " gather gather gather gather\n\n# CUDA Graphs for Inference: Capture, Replay, and the Static Shape Contract\n\nCUDA Graphs eliminate per-kernel launch overhead by capturing an entire GPU workload into a r",
+    " buffer buffer buffer buffer\n\n# CUDA Graph Capture and Replay for Inference\n\nCUDA Graph capture and replay for inference removes per-kernel launch overhead by recording a fixed GPU work sequence once "
+  ],
+  "errors": []
+}

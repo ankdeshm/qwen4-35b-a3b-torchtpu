@@ -1,0 +1,79 @@
+{
+  "label": "v7x16_pallas_qsa_b512:isl1k_osl256_c1",
+  "engine": "vllm-torchtpu",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "num_chips": 4,
+  "api_mode": "completions",
+  "input_tokens_target": 1024,
+  "input_tokens_actual_mean": 1029,
+  "output_tokens_target": 256,
+  "output_tokens_actual_mean": 256,
+  "prefix_tokens": 0,
+  "prefix_ratio": 0.0,
+  "hit_request_rate": 0.0,
+  "num_prefix_groups": 0,
+  "ignore_eos": true,
+  "concurrency": 1,
+  "num_requests": 4,
+  "completed_requests": 4,
+  "failed_requests": 0,
+  "wall_time_s": 7.119,
+  "req_per_s": 0.562,
+  "input_tok_s": 578.2,
+  "output_tok_s": 143.85,
+  "total_tok_s": 722.05,
+  "output_tok_s_per_chip": 35.96,
+  "output_tok_s_per_user": 145.96,
+  "ttft_ms": {
+    "p50": 32.11,
+    "p90": 32.65,
+    "p99": 32.81,
+    "mean": 32.11,
+    "min": 31.4,
+    "max": 32.83
+  },
+  "tpot_ms": {
+    "p50": 6.85,
+    "p90": 6.86,
+    "p99": 6.86,
+    "mean": 6.85
+  },
+  "itl_ms": {
+    "p50": 6.83,
+    "p90": 6.91,
+    "p99": 8.34,
+    "mean": 6.85
+  },
+  "e2e_ms": {
+    "p50": 1779.43,
+    "p90": 1781.0,
+    "p99": 1781.29,
+    "mean": 1779.58
+  },
+  "server_prefix_cache_hit_rate": 0.4976,
+  "server_spec_accept_rate": null,
+  "server_metrics_delta": {
+    "vllm:kv_cache_usage_perc": 0.0,
+    "vllm:prefix_cache_queries_total": 4116.0,
+    "vllm:prefix_cache_queries_created": 0.0,
+    "vllm:prefix_cache_hits_total": 2048.0,
+    "vllm:prefix_cache_hits_created": 0.0,
+    "vllm:external_prefix_cache_queries_total": 0.0,
+    "vllm:external_prefix_cache_queries_created": 0.0,
+    "vllm:external_prefix_cache_hits_total": 0.0,
+    "vllm:external_prefix_cache_hits_created": 0.0,
+    "vllm:num_preemptions_total": 0.0,
+    "vllm:num_preemptions_created": 0.0,
+    "vllm:prompt_tokens_total": 4116.0,
+    "vllm:generation_tokens_total": 1024.0,
+    "vllm:request_num_preemptions_bucket": 32.0,
+    "vllm:request_num_preemptions_count": 4.0,
+    "vllm:request_num_preemptions_sum": 0.0,
+    "vllm:request_num_preemptions_created": 0.0
+  },
+  "sample_outputs": [
+    " gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gat",
+    " gather gather gather gather\n\n# Scaling MoE Inference on Multi-GPU Nodes: A Deep Dive into Expert Parallelism\n\n\u00b7 \u00b7 2,010 words \u00b7 Table of contents\n\nMixture-of-Experts (MoE) architectures have become t"
+  ],
+  "errors": []
+}

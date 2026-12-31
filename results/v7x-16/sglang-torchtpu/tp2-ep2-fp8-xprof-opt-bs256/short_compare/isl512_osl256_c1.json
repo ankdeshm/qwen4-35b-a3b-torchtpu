@@ -1,0 +1,65 @@
+{
+  "label": "v7x16_sglang_tp2_ep2_fp8_xprof_bs256:isl512_osl256_c1",
+  "engine": "sglang-torchtpu",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "num_chips": 1,
+  "api_mode": "completions",
+  "input_tokens_target": 512,
+  "input_tokens_actual_mean": 517,
+  "output_tokens_target": 256,
+  "output_tokens_actual_mean": 256,
+  "prefix_tokens": 0,
+  "prefix_ratio": 0.0,
+  "hit_request_rate": 0.0,
+  "num_prefix_groups": 0,
+  "ignore_eos": true,
+  "concurrency": 1,
+  "num_requests": 4,
+  "completed_requests": 4,
+  "failed_requests": 0,
+  "wall_time_s": 4.31,
+  "req_per_s": 0.928,
+  "input_tok_s": 479.85,
+  "output_tok_s": 237.61,
+  "total_tok_s": 717.46,
+  "output_tok_s_per_chip": 237.61,
+  "output_tok_s_per_user": 247.44,
+  "ttft_ms": {
+    "p50": 39.53,
+    "p90": 40.31,
+    "p99": 40.58,
+    "mean": 39.62,
+    "min": 38.79,
+    "max": 40.61
+  },
+  "tpot_ms": {
+    "p50": 4.04,
+    "p90": 4.29,
+    "p99": 4.35,
+    "mean": 4.07
+  },
+  "itl_ms": {
+    "p50": 4.06,
+    "p90": 4.55,
+    "p99": 5.02,
+    "mean": 4.07
+  },
+  "e2e_ms": {
+    "p50": 1069.74,
+    "p90": 1133.89,
+    "p99": 1148.92,
+    "mean": 1077.33
+  },
+  "server_prefix_cache_hit_rate": null,
+  "server_spec_accept_rate": null,
+  "server_metrics_delta": {
+    "sglang:cache_hit_rate": 0.0,
+    "sglang:prompt_tokens_total": 2068.0,
+    "sglang:generation_tokens_total": 1024.0
+  },
+  "sample_outputs": [
+    " gradient gradient gradient gradient\n\n# CUDA Kernel Fusion: Eliminate Memory Bandwidth Bottlenecks\n\nCUDA kernel fusion eliminates memory bandwidth bottlenecks by combining multiple GPU operations into",
+    " offset offset gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gat"
+  ],
+  "errors": []
+}

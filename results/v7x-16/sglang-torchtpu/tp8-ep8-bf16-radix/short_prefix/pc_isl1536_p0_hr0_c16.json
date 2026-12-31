@@ -1,0 +1,65 @@
+{
+  "label": "v7x16_sglang_tp8_ep8_bf16_radix:pc_isl1536_p0_hr0_c16",
+  "engine": "sglang-torchtpu",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "num_chips": 4,
+  "api_mode": "completions",
+  "input_tokens_target": 1536,
+  "input_tokens_actual_mean": 1541.6,
+  "output_tokens_target": 256,
+  "output_tokens_actual_mean": 256,
+  "prefix_tokens": 0,
+  "prefix_ratio": 0.0,
+  "hit_request_rate": 0.0,
+  "num_prefix_groups": 0,
+  "ignore_eos": true,
+  "concurrency": 16,
+  "num_requests": 32,
+  "completed_requests": 32,
+  "failed_requests": 0,
+  "wall_time_s": 7.333,
+  "req_per_s": 4.364,
+  "input_tok_s": 6727.06,
+  "output_tok_s": 1117.11,
+  "total_tok_s": 7844.16,
+  "output_tok_s_per_chip": 279.28,
+  "output_tok_s_per_user": 86.08,
+  "ttft_ms": {
+    "p50": 702.76,
+    "p90": 1117.37,
+    "p99": 1201.93,
+    "mean": 685.15,
+    "min": 99.88,
+    "max": 1203.62
+  },
+  "tpot_ms": {
+    "p50": 11.62,
+    "p90": 13.55,
+    "p99": 13.94,
+    "mean": 11.68
+  },
+  "itl_ms": {
+    "p50": 9.64,
+    "p90": 9.76,
+    "p99": 10.71,
+    "mean": 11.68
+  },
+  "e2e_ms": {
+    "p50": 3664.84,
+    "p90": 3666.32,
+    "p99": 3666.55,
+    "mean": 3664.82
+  },
+  "server_prefix_cache_hit_rate": null,
+  "server_spec_accept_rate": null,
+  "server_metrics_delta": {
+    "sglang:cache_hit_rate": 0.0,
+    "sglang:prompt_tokens_total": 49331.0,
+    "sglang:generation_tokens_total": 8192.0
+  },
+  "sample_outputs": [
+    " buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buffer buf",
+    " layer index layer index layer index layer index layer index layer index layer index layer index layer index layer index layer index layer index layer index layer index layer index layer index layer i"
+  ],
+  "errors": []
+}

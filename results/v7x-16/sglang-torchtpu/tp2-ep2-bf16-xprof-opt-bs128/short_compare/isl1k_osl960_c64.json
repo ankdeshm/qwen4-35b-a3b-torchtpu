@@ -1,0 +1,65 @@
+{
+  "label": "v7x16_sglang_tp2_ep2_bf16_xprof_opt:isl1k_osl960_c64",
+  "engine": "sglang-torchtpu",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "num_chips": 1,
+  "api_mode": "completions",
+  "input_tokens_target": 1024,
+  "input_tokens_actual_mean": 1030.0,
+  "output_tokens_target": 960,
+  "output_tokens_actual_mean": 960,
+  "prefix_tokens": 0,
+  "prefix_ratio": 0.0,
+  "hit_request_rate": 0.0,
+  "num_prefix_groups": 0,
+  "ignore_eos": true,
+  "concurrency": 64,
+  "num_requests": 128,
+  "completed_requests": 128,
+  "failed_requests": 0,
+  "wall_time_s": 27.934,
+  "req_per_s": 4.582,
+  "input_tok_s": 4719.78,
+  "output_tok_s": 4398.96,
+  "total_tok_s": 9118.74,
+  "output_tok_s_per_chip": 4398.96,
+  "output_tok_s_per_user": 104.46,
+  "ttft_ms": {
+    "p50": 973.84,
+    "p90": 10462.21,
+    "p99": 10708.83,
+    "mean": 3227.84,
+    "min": 64.05,
+    "max": 10723.52
+  },
+  "tpot_ms": {
+    "p50": 9.57,
+    "p90": 10.31,
+    "p99": 10.56,
+    "mean": 9.21
+  },
+  "itl_ms": {
+    "p50": 9.0,
+    "p90": 9.41,
+    "p99": 10.08,
+    "mean": 9.21
+  },
+  "e2e_ms": {
+    "p50": 10274.91,
+    "p90": 20285.88,
+    "p99": 20296.44,
+    "mean": 12058.0
+  },
+  "server_prefix_cache_hit_rate": null,
+  "server_spec_accept_rate": null,
+  "server_metrics_delta": {
+    "sglang:cache_hit_rate": 0.0,
+    "sglang:prompt_tokens_total": 131842.0,
+    "sglang:generation_tokens_total": 122880.0
+  },
+  "sample_outputs": [
+    " offset offset offset gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gat",
+    " gradient buffer buffer buffer buffer buffer buffer buffer buffer\n\n[Back to #100 index]\n\n# #104 \u2014 The Prefill-Decode Split: Why LLM Inference Has Two Phases\n\n## The Shape of the Problem\n\nA language mo"
+  ],
+  "errors": []
+}

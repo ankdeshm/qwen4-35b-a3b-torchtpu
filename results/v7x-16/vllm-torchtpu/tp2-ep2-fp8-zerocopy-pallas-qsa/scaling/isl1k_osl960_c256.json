@@ -1,0 +1,79 @@
+{
+  "label": "v7x16_tp2_fp8_opt:isl1k_osl960_c256",
+  "engine": "vllm-torchtpu",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "num_chips": 1,
+  "api_mode": "completions",
+  "input_tokens_target": 1024,
+  "input_tokens_actual_mean": 1030.6,
+  "output_tokens_target": 960,
+  "output_tokens_actual_mean": 960,
+  "prefix_tokens": 0,
+  "prefix_ratio": 0.0,
+  "hit_request_rate": 0.0,
+  "num_prefix_groups": 0,
+  "ignore_eos": true,
+  "concurrency": 256,
+  "num_requests": 512,
+  "completed_requests": 512,
+  "failed_requests": 0,
+  "wall_time_s": 105.231,
+  "req_per_s": 4.865,
+  "input_tok_s": 5014.42,
+  "output_tok_s": 4670.86,
+  "total_tok_s": 9685.28,
+  "output_tok_s_per_chip": 4670.86,
+  "output_tok_s_per_user": 18.69,
+  "ttft_ms": {
+    "p50": 731.25,
+    "p90": 6885.07,
+    "p99": 8345.39,
+    "mean": 2517.3,
+    "min": 189.9,
+    "max": 8479.03
+  },
+  "tpot_ms": {
+    "p50": 53.5,
+    "p90": 53.84,
+    "p99": 54.09,
+    "mean": 52.01
+  },
+  "itl_ms": {
+    "p50": 47.0,
+    "p90": 47.9,
+    "p99": 241.08,
+    "mean": 52.01
+  },
+  "e2e_ms": {
+    "p50": 52143.29,
+    "p90": 58517.83,
+    "p99": 59981.11,
+    "mean": 52391.02
+  },
+  "server_prefix_cache_hit_rate": 0.0,
+  "server_spec_accept_rate": null,
+  "server_metrics_delta": {
+    "vllm:kv_cache_usage_perc": 0.0,
+    "vllm:prefix_cache_queries_total": 527673.0,
+    "vllm:prefix_cache_queries_created": 0.0,
+    "vllm:prefix_cache_hits_total": 0.0,
+    "vllm:prefix_cache_hits_created": 0.0,
+    "vllm:external_prefix_cache_queries_total": 0.0,
+    "vllm:external_prefix_cache_queries_created": 0.0,
+    "vllm:external_prefix_cache_hits_total": 0.0,
+    "vllm:external_prefix_cache_hits_created": 0.0,
+    "vllm:num_preemptions_total": 0.0,
+    "vllm:num_preemptions_created": 0.0,
+    "vllm:prompt_tokens_total": 527673.0,
+    "vllm:generation_tokens_total": 491520.0,
+    "vllm:request_num_preemptions_bucket": 4096.0,
+    "vllm:request_num_preemptions_count": 512.0,
+    "vllm:request_num_preemptions_sum": 0.0,
+    "vllm:request_num_preemptions_created": 0.0
+  },
+  "sample_outputs": [
+    " offset offset offset offset offset offset offset offset offset offset offset offset offset offset offset offset offset offset offset offset offset offset offset offset offset offset offset offset off",
+    " vector lookup vector lookup vector lookup vector lookup vector lookup\n[Pretrain #391] compute precision channel verify median median reduce token stream sigmoid baseline queue quantize batch draft bu"
+  ],
+  "errors": []
+}

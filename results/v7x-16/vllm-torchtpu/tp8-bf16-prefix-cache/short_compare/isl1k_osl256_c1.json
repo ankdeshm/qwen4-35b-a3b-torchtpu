@@ -1,0 +1,79 @@
+{
+  "label": "v7x16_tp8_bf16_pc:isl1k_osl256_c1",
+  "engine": "vllm-torchtpu",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "num_chips": 4,
+  "api_mode": "completions",
+  "input_tokens_target": 1024,
+  "input_tokens_actual_mean": 1028.8,
+  "output_tokens_target": 256,
+  "output_tokens_actual_mean": 256,
+  "prefix_tokens": 0,
+  "prefix_ratio": 0.0,
+  "hit_request_rate": 0.0,
+  "num_prefix_groups": 0,
+  "ignore_eos": true,
+  "concurrency": 1,
+  "num_requests": 4,
+  "completed_requests": 4,
+  "failed_requests": 0,
+  "wall_time_s": 5.727,
+  "req_per_s": 0.698,
+  "input_tok_s": 718.52,
+  "output_tok_s": 178.8,
+  "total_tok_s": 897.32,
+  "output_tok_s_per_chip": 44.7,
+  "output_tok_s_per_user": 189.76,
+  "ttft_ms": {
+    "p50": 87.12,
+    "p90": 89.11,
+    "p99": 89.81,
+    "mean": 87.73,
+    "min": 86.8,
+    "max": 89.89
+  },
+  "tpot_ms": {
+    "p50": 5.27,
+    "p90": 5.27,
+    "p99": 5.27,
+    "mean": 5.27
+  },
+  "itl_ms": {
+    "p50": 5.27,
+    "p90": 5.35,
+    "p99": 5.46,
+    "mean": 5.27
+  },
+  "e2e_ms": {
+    "p50": 1431.12,
+    "p90": 1433.15,
+    "p99": 1433.76,
+    "mean": 1431.64
+  },
+  "server_prefix_cache_hit_rate": 0.0,
+  "server_spec_accept_rate": null,
+  "server_metrics_delta": {
+    "vllm:kv_cache_usage_perc": 0.0,
+    "vllm:prefix_cache_queries_total": 4115.0,
+    "vllm:prefix_cache_queries_created": 0.0,
+    "vllm:prefix_cache_hits_total": 0.0,
+    "vllm:prefix_cache_hits_created": 0.0,
+    "vllm:external_prefix_cache_queries_total": 0.0,
+    "vllm:external_prefix_cache_queries_created": 0.0,
+    "vllm:external_prefix_cache_hits_total": 0.0,
+    "vllm:external_prefix_cache_hits_created": 0.0,
+    "vllm:num_preemptions_total": 0.0,
+    "vllm:num_preemptions_created": 0.0,
+    "vllm:prompt_tokens_total": 4115.0,
+    "vllm:generation_tokens_total": 1024.0,
+    "vllm:request_num_preemptions_bucket": 32.0,
+    "vllm:request_num_preemptions_count": 4.0,
+    "vllm:request_num_preemptions_sum": 0.0,
+    "vllm:request_num_preemptions_created": 0.0
+  },
+  "sample_outputs": [
+    " gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gat",
+    " sample index sample index sample index sample index sample index sample index sample index sample index sample index sample index sample index sample index sample index sample index sample index samp"
+  ],
+  "errors": []
+}

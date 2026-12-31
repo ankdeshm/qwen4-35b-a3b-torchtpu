@@ -1,0 +1,139 @@
+--- a/vllm_torchtpu/models/qwen4_exp/kernels/qsa.py
++++ b/vllm_torchtpu/models/qwen4_exp/kernels/qsa.py
+@@ -425,11 +425,15 @@
+     ratio: int,
+     index_head_dim: int,
+     norm_eps: float,
++    page_tokens_override: int | None = None,
+ ) -> jax.Array:
+     num_tokens = raw_keys.shape[0]
+-    num_pages, page_tokens, groups, pack, width = index_pool.shape
++    orig_num_pages, orig_page_tokens, groups, pack, width = index_pool.shape
++    page_tokens = (
++        page_tokens_override if page_tokens_override is not None else orig_page_tokens
++    )
+     max_tokens = block_tables_2d.shape[1] * page_tokens
+-    pool_flat = index_pool.reshape(num_pages * page_tokens, groups, pack, width)
++    pool_flat = index_pool.reshape(orig_num_pages * orig_page_tokens, groups, pack, width)
+ 
+     prior_raw = _pallas_gather_prior_raw(
+         pool_flat,
+@@ -2106,11 +2110,31 @@
+         raise NotImplementedError(
+             f"Qwen4Exp QSA requires 5-D NHD pools, got {main_pool.shape}."
+         )
+-    num_pages, page_tokens, groups, pack, width = main_pool.shape
++    orig_num_pages, orig_page_tokens, groups, pack, width = main_pool.shape
++    num_pages, page_tokens = orig_num_pages, orig_page_tokens
+     blocks_per_page = page_tokens // compress_ratio
+     block_tables_2d = block_tables.reshape(num_reqs, -1)
+     max_pages = block_tables_2d.shape[1]
+ 
++    # Zero-copy virtual sub-page splitting (e.g., TP=2 page_tokens=1088 -> 2x544,
++    # blocks_per_page=272 -> 136): doubles block_tables_2d without reshaping the 5D
++    # KV/index pools so XLA preserves in-place HBM buffer donation (0 ms copy).
++    if (
++        blocks_per_page > 256
++        and page_tokens % (2 * compress_ratio) == 0
++        and (blocks_per_page // 2) <= 256
++        and (blocks_per_page // 2) % 8 == 0
++    ):
++        page_tokens = page_tokens // 2
++        num_pages = num_pages * 2
++        blocks_per_page = blocks_per_page // 2
++        bt_even = block_tables_2d * 2
++        bt_odd = jnp.where(block_tables_2d > 0, block_tables_2d * 2 + 1, jnp.int32(0))
++        block_tables_2d = jnp.stack([bt_even, bt_odd], axis=-1).reshape(
++            num_reqs, max_pages * 2
++        )
++        max_pages = max_pages * 2
++
+     pallas_ok = (
+         main_pool.dtype == jnp.bfloat16
+         and index_pool.dtype == jnp.bfloat16
+@@ -2194,11 +2218,12 @@
+         ratio=compress_ratio,
+         index_head_dim=index_head_dim,
+         norm_eps=norm_eps,
++        page_tokens_override=page_tokens,
+     )
+ 
+     sparse = valid & (((positions + 1) // compress_ratio) > topk_blocks)
+-    main_flat = main_pool.reshape(num_pages * page_tokens, 1, 2, width)
+-    idx_flat = index_pool.reshape(num_pages * page_tokens, 1, 2, width)
++    main_flat = main_pool.reshape(orig_num_pages * orig_page_tokens, 1, 2, width)
++    idx_flat = index_pool.reshape(orig_num_pages * orig_page_tokens, 1, 2, width)
+ 
+     tail_b = blocks_per_page - 128
+     prefill_fused_ok = (
+@@ -2278,9 +2303,54 @@
+             out_after_prefill, rem_sparse = lax.while_loop(
+                 _prefill_cond, _prefill_body, (dense_out, sparse)
+             )
+-            return lax.cond(
+-                jnp.any(rem_sparse),
+-                lambda: _pallas_decode_qsa(
++            def _run_rem_decode() -> jax.Array:
++                compact_k = min(num_tokens, ((max(128, num_reqs) + 127) // 128) * 128)
++                if num_tokens > compact_k:
++                    def _compact() -> jax.Array:
++                        idx = jnp.argsort(~rem_sparse)[:compact_k]
++                        rem_k = rem_sparse[idx]
++                        dec_k = _pallas_decode_qsa(
++                            q[idx],
++                            index_q[idx],
++                            out_after_prefill[idx],
++                            request[idx],
++                            positions[idx],
++                            rem_k,
++                            block_tables_2d,
++                            main_flat,
++                            idx_flat,
++                            kv_scales,
++                            page_tokens=page_tokens,
++                            blocks_per_page=blocks_per_page,
++                            ratio=compress_ratio,
++                            topk_blocks=topk_blocks,
++                            scale=scale,
++                        )
++                        return out_after_prefill.at[idx].set(
++                            jnp.where(rem_k[:, None, None], dec_k, out_after_prefill[idx])
++                        )
++
++                    def _full() -> jax.Array:
++                        return _pallas_decode_qsa(
++                            q,
++                            index_q,
++                            out_after_prefill,
++                            request,
++                            positions,
++                            rem_sparse,
++                            block_tables_2d,
++                            main_flat,
++                            idx_flat,
++                            kv_scales,
++                            page_tokens=page_tokens,
++                            blocks_per_page=blocks_per_page,
++                            ratio=compress_ratio,
++                            topk_blocks=topk_blocks,
++                            scale=scale,
++                        )
++
++                    return lax.cond(jnp.sum(rem_sparse) <= compact_k, _compact, _full)
++                return _pallas_decode_qsa(
+                     q,
+                     index_q,
+                     out_after_prefill,
+@@ -2296,7 +2366,11 @@
+                     ratio=compress_ratio,
+                     topk_blocks=topk_blocks,
+                     scale=scale,
+-                ),
++                )
++
++            return lax.cond(
++                jnp.any(rem_sparse),
++                _run_rem_decode,
+                 lambda: out_after_prefill,
+             )
+ 

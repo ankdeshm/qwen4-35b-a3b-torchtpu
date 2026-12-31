@@ -1,0 +1,28 @@
+--- a/vllm_torchtpu/models/qwen4_exp/kernels/ple_state.py
++++ b/vllm_torchtpu/models/qwen4_exp/kernels/ple_state.py
+@@ -71,7 +71,24 @@
+     offsets = jnp.arange(pages_needed, dtype=block_ids.dtype)
+     page_ids = (block_ids[:, None] * pages_per_block + offsets[None, :]).reshape(-1)
+     # Gather axis 0 directly before reshaping so XLA does not relayout the full pool.
+-    flat = pool[page_ids].reshape(block_ids.shape[0], -1)
++    if pages_needed == 1:
++        elems_per_token = math.prod(pool.shape[2:])
++        tokens_needed = (state_elems + elems_per_token - 1) // elems_per_token
++        tokens_needed = min(pool.shape[1], ((tokens_needed + 7) // 8) * 8)
++        if 0 < tokens_needed < pool.shape[1]:
++            dnums = jax.lax.GatherDimensionNumbers(
++                offset_dims=tuple(range(1, pool.ndim)),
++                collapsed_slice_dims=(0,),
++                start_index_map=(0,),
++            )
++            gathered = jax.lax.gather(
++                pool, page_ids[:, None], dnums, (1, tokens_needed, *pool.shape[2:])
++            )
++            flat = gathered.reshape(block_ids.shape[0], -1)
++        else:
++            flat = pool[page_ids].reshape(block_ids.shape[0], -1)
++    else:
++        flat = pool[page_ids].reshape(block_ids.shape[0], -1)
+     if _store_window_directly(pool.dtype, window_dtype):
+         window = flat[:, :w_elems].reshape(block_ids.shape[0], *window_shape)
+     else:
