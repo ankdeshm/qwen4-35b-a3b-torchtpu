@@ -1,0 +1,79 @@
+{
+  "label": "v7x8_vllm_fleet-8x-tp2-bf16-pallas-opt:isl512_osl256_c512",
+  "engine": "vllm-torchtpu",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "num_chips": 8,
+  "api_mode": "completions",
+  "input_tokens_target": 512,
+  "input_tokens_actual_mean": 518.8,
+  "output_tokens_target": 256,
+  "output_tokens_actual_mean": 256,
+  "prefix_tokens": 0,
+  "prefix_ratio": 0.0,
+  "hit_request_rate": 0.0,
+  "num_prefix_groups": 0,
+  "ignore_eos": true,
+  "concurrency": 512,
+  "num_requests": 1024,
+  "completed_requests": 1024,
+  "failed_requests": 0,
+  "wall_time_s": 10.543,
+  "req_per_s": 97.13,
+  "input_tok_s": 50389.0,
+  "output_tok_s": 24865.41,
+  "total_tok_s": 75254.41,
+  "output_tok_s_per_chip": 3108.18,
+  "output_tok_s_per_user": 56.85,
+  "ttft_ms": {
+    "p50": 639.43,
+    "p90": 1093.04,
+    "p99": 1188.73,
+    "mean": 677.96,
+    "min": 70.72,
+    "max": 1209.28
+  },
+  "tpot_ms": {
+    "p50": 17.59,
+    "p90": 18.61,
+    "p99": 19.52,
+    "mean": 17.51
+  },
+  "itl_ms": {
+    "p50": 15.78,
+    "p90": 17.22,
+    "p99": 60.39,
+    "mean": 17.51
+  },
+  "e2e_ms": {
+    "p50": 5124.03,
+    "p90": 5452.04,
+    "p99": 5630.57,
+    "mean": 5143.03
+  },
+  "server_prefix_cache_hit_rate": 0.0,
+  "server_spec_accept_rate": null,
+  "server_metrics_delta": {
+    "vllm:external_prefix_cache_hits_created": 0.0,
+    "vllm:external_prefix_cache_hits_total": 0.0,
+    "vllm:external_prefix_cache_queries_created": 0.0,
+    "vllm:external_prefix_cache_queries_total": 0.0,
+    "vllm:generation_tokens_total": 262144.0,
+    "vllm:kv_cache_usage_perc": 0.0,
+    "vllm:num_preemptions_created": 0.0,
+    "vllm:num_preemptions_total": 0.0,
+    "vllm:prefix_cache_hits_created": 0.0,
+    "vllm:prefix_cache_hits_total": 0.0,
+    "vllm:prefix_cache_queries_created": 0.0,
+    "vllm:prefix_cache_queries_total": 531227.0,
+    "vllm:prompt_tokens_total": 531227.0,
+    "vllm:request_num_preemptions_bucket": 8192.0,
+    "vllm:request_num_preemptions_count": 1024.0,
+    "vllm:request_num_preemptions_created": 0.0,
+    "vllm:request_num_preemptions_sum": 0.0
+  },
+  "sample_outputs": [
+    " combine combine combine\n\n---\n\n### 1. \u80cc\u666f\u4e0e\u95ee\u9898\n\n\u5728\u5927\u89c4\u6a21 MoE \u6a21\u578b\u63a8\u7406\u4e2d\uff0cKV Cache \u7684\u5185\u5b58\u7ba1\u7406\u662f\u6838\u5fc3\u74f6\u9888\u4e4b\u4e00\u3002\u4f20\u7edf\u65b9\u6848\u91c7\u7528\u8fde\u7eed\u5185\u5b58\u5206\u914d\uff0c\u5b58\u5728\u4e25\u91cd\u7684\u5185\u5b58\u788e\u7247\u95ee\u9898\uff1a\n\n- **\u5185\u90e8\u788e\u7247**\uff1a\u9884\u5206\u914d\u7684\u8fde\u7eed\u5757\u53ef\u80fd\u8fdc\u5927\u4e8e\u5b9e\u9645\u5e8f\u5217\u957f\u5ea6\n- **\u5916\u90e8\u788e\u7247**\uff1a\u4e0d\u540c\u5e8f\u5217\u7684 KV Cache \u5757\u4e4b\u95f4\u4ea7\u751f\u65e0\u6cd5\u5229\u7528\u7684\u7a7a\u9699\n- **\u5229\u7528\u7387\u4f4e\u4e0b**\uff1a\u5b9e\u6d4b\u663e\u793a\u4f20\u7edf\u65b9\u6848\u5185\u5b58",
+    " gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gat"
+  ],
+  "errors": []
+}

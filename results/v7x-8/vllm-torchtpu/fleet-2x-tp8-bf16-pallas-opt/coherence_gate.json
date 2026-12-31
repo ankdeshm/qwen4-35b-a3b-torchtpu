@@ -1,0 +1,19 @@
+{
+  "tag": "fleet-2x-tp8-bf16-pallas-opt",
+  "passed": 2,
+  "total": 2,
+  "records": [
+    {
+      "backend": "http://host0:8001",
+      "ok": true,
+      "math": "\n\n491. To calculate 17 * 23, you can use the standard multiplication method: \\( 17 \\times 23",
+      "capital": " Paris. The capital of France is not Lyon. Therefore, the capital of France is not Lyon.\n\nThis is a valid deductive argument. It follows the"
+    },
+    {
+      "backend": "http://host1:8001",
+      "ok": true,
+      "math": "\n\n491. To calculate 17 * 23, you can use the standard multiplication method: \\( 17 \\times 23",
+      "capital": " Paris. The capital of France is not Lyon. Therefore, the capital of France is not Lyon.\n\nThis is a valid deductive argument. It follows the"
+    }
+  ]
+}

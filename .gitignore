@@ -9,5 +9,4 @@ __pycache__/
 *.tmp
 *.log
 scratch_v7x16/
-results/v7x-8/
 results/v7x-16/tpu-agent-suite/xprof/

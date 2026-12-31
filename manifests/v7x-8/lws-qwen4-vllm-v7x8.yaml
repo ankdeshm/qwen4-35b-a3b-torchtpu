@@ -1,0 +1,181 @@
+apiVersion: leaderworkerset.x-k8s.io/v1
+kind: LeaderWorkerSet
+metadata:
+  name: qwen4-vllm-v7x8
+  namespace: default
+  labels:
+    app: qwen4-vllm-v7x8
+    chip: tpu-v7x
+    engine: vllm-torchtpu
+spec:
+  replicas: 1
+  networkConfig:
+    subdomainPolicy: Shared
+  startupPolicy: LeaderCreated
+  leaderWorkerTemplate:
+    size: 2
+    restartPolicy: RecreateGroupOnPodRestart
+    leaderTemplate:
+      metadata:
+        labels:
+          app: qwen4-vllm-v7x8
+          role: leader
+        annotations:
+          cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+          gke-gcsfuse/volumes: "true"
+          gke-gcsfuse/cpu-limit: "0"
+          gke-gcsfuse/memory-limit: "0"
+          gke-gcsfuse/ephemeral-storage-limit: "0"
+      spec:
+        hostNetwork: true
+        dnsPolicy: ClusterFirstWithHostNet
+        serviceAccountName: default
+        nodeSelector:
+          cloud.google.com/gke-nodepool: <TPU_V7X_8_NODEPOOL>
+          cloud.google.com/gke-tpu-accelerator: tpu7x
+          cloud.google.com/gke-tpu-topology: 2x2x2
+        tolerations:
+          - key: google.com/tpu
+            operator: Exists
+            effect: NoSchedule
+          - key: cloud.google.com/gke-queued
+            operator: Exists
+            effect: NoSchedule
+        containers:
+          - name: tpu-worker
+            image: docker.io/vllm/vllm-torchtpu:nightly-20261217-3931756-v0.34.0@sha256:49919dc6469a29679c2892e4f9d0a2909e2c75de5db0ff801964e94e5ea57436
+            imagePullPolicy: IfNotPresent
+            securityContext:
+              privileged: true
+            resources:
+              requests:
+                google.com/tpu: "4"
+              limits:
+                google.com/tpu: "4"
+            env:
+              - name: VLLM_CACHE_ROOT
+                value: /dev/shm/vllm_cache
+              - name: XDG_CACHE_HOME
+                value: /dev/shm/vllm_cache
+              - name: HF_HOME
+                value: /dev/shm/hf_cache
+              - name: TMPDIR
+                value: /dev/shm/vllm_tmp
+              - name: TORCHINDUCTOR_CACHE_DIR
+                value: /dev/shm/torchinductor
+              - name: HF_TOKEN
+                valueFrom:
+                  secretKeyRef:
+                    name: hf-token
+                    key: HF_TOKEN
+                    optional: true
+            command:
+              - /bin/bash
+              - -lc
+              - |
+                ulimit -c 0 || true
+                mkdir -p /dev/shm/vllm_cache /dev/shm/hf_cache /dev/shm/vllm_tmp /dev/shm/torchinductor /dev/shm/logs /dev/shm/qwen4_bench
+                sleep infinity
+            volumeMounts:
+              - name: dshm
+                mountPath: /dev/shm
+              - name: tpu-plugin
+                mountPath: /var/run/tpu-plugin
+              - name: models-gcs
+                mountPath: /models
+                readOnly: true
+        volumes:
+          - name: dshm
+            emptyDir:
+              medium: Memory
+              sizeLimit: 320Gi
+          - name: tpu-plugin
+            hostPath:
+              path: /var/run/tpu-plugin
+              type: DirectoryOrCreate
+          - name: models-gcs
+            persistentVolumeClaim:
+              claimName: <MODELS_GCS_PVC>
+              readOnly: true
+    workerTemplate:
+      metadata:
+        labels:
+          app: qwen4-vllm-v7x8
+          role: worker
+        annotations:
+          cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+          gke-gcsfuse/volumes: "true"
+          gke-gcsfuse/cpu-limit: "0"
+          gke-gcsfuse/memory-limit: "0"
+          gke-gcsfuse/ephemeral-storage-limit: "0"
+      spec:
+        hostNetwork: true
+        dnsPolicy: ClusterFirstWithHostNet
+        serviceAccountName: default
+        nodeSelector:
+          cloud.google.com/gke-nodepool: <TPU_V7X_8_NODEPOOL>
+          cloud.google.com/gke-tpu-accelerator: tpu7x
+          cloud.google.com/gke-tpu-topology: 2x2x2
+        tolerations:
+          - key: google.com/tpu
+            operator: Exists
+            effect: NoSchedule
+          - key: cloud.google.com/gke-queued
+            operator: Exists
+            effect: NoSchedule
+        containers:
+          - name: tpu-worker
+            image: docker.io/vllm/vllm-torchtpu:nightly-20261217-3931756-v0.34.0@sha256:49919dc6469a29679c2892e4f9d0a2909e2c75de5db0ff801964e94e5ea57436
+            imagePullPolicy: IfNotPresent
+            securityContext:
+              privileged: true
+            resources:
+              requests:
+                google.com/tpu: "4"
+              limits:
+                google.com/tpu: "4"
+            env:
+              - name: VLLM_CACHE_ROOT
+                value: /dev/shm/vllm_cache
+              - name: XDG_CACHE_HOME
+                value: /dev/shm/vllm_cache
+              - name: HF_HOME
+                value: /dev/shm/hf_cache
+              - name: TMPDIR
+                value: /dev/shm/vllm_tmp
+              - name: TORCHINDUCTOR_CACHE_DIR
+                value: /dev/shm/torchinductor
+              - name: HF_TOKEN
+                valueFrom:
+                  secretKeyRef:
+                    name: hf-token
+                    key: HF_TOKEN
+                    optional: true
+            command:
+              - /bin/bash
+              - -lc
+              - |
+                ulimit -c 0 || true
+                mkdir -p /dev/shm/vllm_cache /dev/shm/hf_cache /dev/shm/vllm_tmp /dev/shm/torchinductor /dev/shm/logs /dev/shm/qwen4_bench
+                sleep infinity
+            volumeMounts:
+              - name: dshm
+                mountPath: /dev/shm
+              - name: tpu-plugin
+                mountPath: /var/run/tpu-plugin
+              - name: models-gcs
+                mountPath: /models
+                readOnly: true
+        volumes:
+          - name: dshm
+            emptyDir:
+              medium: Memory
+              sizeLimit: 320Gi
+          - name: tpu-plugin
+            hostPath:
+              path: /var/run/tpu-plugin
+              type: DirectoryOrCreate
+          - name: models-gcs
+            persistentVolumeClaim:
+              claimName: <MODELS_GCS_PVC>
+              readOnly: true

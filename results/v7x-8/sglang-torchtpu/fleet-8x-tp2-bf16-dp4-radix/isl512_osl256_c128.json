@@ -1,0 +1,65 @@
+{
+  "label": "v7x8_sglang_fleet_8x_tp2_ep2_bf16_xprof_opt:isl512_osl256_c128",
+  "engine": "sglang-torchtpu",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "num_chips": 8,
+  "api_mode": "completions",
+  "input_tokens_target": 512,
+  "input_tokens_actual_mean": 518.4,
+  "output_tokens_target": 256,
+  "output_tokens_actual_mean": 256,
+  "prefix_tokens": 0,
+  "prefix_ratio": 0.0,
+  "hit_request_rate": 0.0,
+  "num_prefix_groups": 0,
+  "ignore_eos": true,
+  "concurrency": 128,
+  "num_requests": 256,
+  "completed_requests": 256,
+  "failed_requests": 0,
+  "wall_time_s": 4.196,
+  "req_per_s": 61.014,
+  "input_tok_s": 31631.92,
+  "output_tok_s": 15619.57,
+  "total_tok_s": 47251.49,
+  "output_tok_s_per_chip": 1952.45,
+  "output_tok_s_per_user": 144.93,
+  "ttft_ms": {
+    "p50": 211.86,
+    "p90": 374.57,
+    "p99": 425.83,
+    "mean": 227.42,
+    "min": 56.58,
+    "max": 427.06
+  },
+  "tpot_ms": {
+    "p50": 6.9,
+    "p90": 8.04,
+    "p99": 8.92,
+    "mean": 7.02
+  },
+  "itl_ms": {
+    "p50": 6.09,
+    "p90": 6.56,
+    "p99": 20.38,
+    "mean": 7.02
+  },
+  "e2e_ms": {
+    "p50": 2014.42,
+    "p90": 2416.28,
+    "p99": 2496.02,
+    "mean": 2017.2
+  },
+  "server_prefix_cache_hit_rate": null,
+  "server_spec_accept_rate": null,
+  "server_metrics_delta": {
+    "sglang:cache_hit_rate": 0.0,
+    "sglang:generation_tokens_total": 65536.0,
+    "sglang:prompt_tokens_total": 132720.0
+  },
+  "sample_outputs": [
+    " gradient gradient gradient\n\n# How to Read a GPU Roofline Chart: Arithmetic Intensity, Ridges, and the Memory-Bound vs Compute-Bound Decision\n\nA GPU roofline chart plots achieved FLOPS against arithme",
+    " gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gather gat"
+  ],
+  "errors": []
+}

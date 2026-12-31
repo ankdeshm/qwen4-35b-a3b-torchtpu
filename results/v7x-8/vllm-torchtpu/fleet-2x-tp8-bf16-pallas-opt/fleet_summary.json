@@ -1,0 +1,116 @@
+{
+  "label": "v7x8_vllm_fleet-2x-tp8-bf16-pallas-opt",
+  "active_backends": 2,
+  "total_backends": 2,
+  "per_backend_gen_tokens": {
+    "http://host0:8001": 926720.0,
+    "http://host1:8001": 921088.0
+  },
+  "cases": [
+    {
+      "case": "isl512_osl256_c1",
+      "output_tok_s": 148.51,
+      "ttft_p50_ms": 28.33,
+      "tpot_p50_ms": 6.65,
+      "failed": 0
+    },
+    {
+      "case": "isl512_osl256_c128",
+      "output_tok_s": 9346.34,
+      "ttft_p50_ms": 304.08,
+      "tpot_p50_ms": 12.33,
+      "failed": 0
+    },
+    {
+      "case": "isl1k_osl960_c128",
+      "output_tok_s": 10015.86,
+      "ttft_p50_ms": 404.27,
+      "tpot_p50_ms": 12.34,
+      "failed": 0
+    },
+    {
+      "case": "isl1k_osl960_c256_r1",
+      "output_tok_s": 14037.12,
+      "ttft_p50_ms": 423.2,
+      "tpot_p50_ms": 17.68,
+      "failed": 0
+    },
+    {
+      "case": "isl1k_osl960_c256_r2",
+      "output_tok_s": 14009.33,
+      "ttft_p50_ms": 423.08,
+      "tpot_p50_ms": 17.52,
+      "failed": 0
+    },
+    {
+      "case": "isl1k_osl960_c256_r3",
+      "output_tok_s": 14009.1,
+      "ttft_p50_ms": 423.64,
+      "tpot_p50_ms": 17.52,
+      "failed": 0
+    },
+    {
+      "case": "isl32k_osl256_c2",
+      "output_tok_s": 155.7,
+      "ttft_p50_ms": 1281.56,
+      "tpot_p50_ms": 7.86,
+      "failed": 0
+    },
+    {
+      "case": "isl32k_osl256_c16_r1",
+      "output_tok_s": 291.21,
+      "ttft_p50_ms": 4020.55,
+      "tpot_p50_ms": 39.2,
+      "failed": 0
+    },
+    {
+      "case": "isl32k_osl256_c16_r2",
+      "output_tok_s": 291.38,
+      "ttft_p50_ms": 4021.34,
+      "tpot_p50_ms": 39.19,
+      "failed": 0
+    },
+    {
+      "case": "isl32k_osl256_c16_r3",
+      "output_tok_s": 291.26,
+      "ttft_p50_ms": 3841.38,
+      "tpot_p50_ms": 39.51,
+      "failed": 0
+    },
+    {
+      "case": "isl64k_osl256_c8",
+      "output_tok_s": 103.11,
+      "ttft_p50_ms": 10230.92,
+      "tpot_p50_ms": 37.47,
+      "failed": 0
+    },
+    {
+      "case": "isl128k_osl256_c2",
+      "output_tok_s": 30.65,
+      "ttft_p50_ms": 14087.52,
+      "tpot_p50_ms": 10.18,
+      "failed": 0
+    },
+    {
+      "case": "pc_isl32k_p30k4_hr100_c16_r1",
+      "output_tok_s": 637.45,
+      "ttft_p50_ms": 1341.47,
+      "tpot_p50_ms": 16.93,
+      "failed": 0
+    },
+    {
+      "case": "pc_isl32k_p30k4_hr100_c16_r2",
+      "output_tok_s": 638.54,
+      "ttft_p50_ms": 1335.76,
+      "tpot_p50_ms": 16.92,
+      "failed": 0
+    },
+    {
+      "case": "pc_isl32k_p30k4_hr100_c16_r3",
+      "output_tok_s": 636.54,
+      "ttft_p50_ms": 1336.76,
+      "tpot_p50_ms": 16.95,
+      "failed": 0
+    }
+  ]
+}

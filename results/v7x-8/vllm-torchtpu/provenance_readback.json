@@ -1,0 +1,81 @@
+{
+  "topology": "Cloud TPU v7x-8 (2x2x2, 8 physical chips / 16 TensorCores, 2 hosts x 4 chips/host)",
+  "pod_image_digests": [
+    "docker.io/vllm/vllm-torchtpu@sha256:49919dc6469a29679c2892e4f9d0a2909e2c75de5db0ff801964e94e5ea57436",
+    "docker.io/vllm/vllm-torchtpu@sha256:49919dc6469a29679c2892e4f9d0a2909e2c75de5db0ff801964e94e5ea57436"
+  ],
+  "live_patch_checks": {
+    "ple_state_lax_gather": {
+      "needle": "lax.gather",
+      "present": true,
+      "files": [
+        "kernels/deepseek_v4/compress_and_store/compute.py",
+        "kernels/deepseek_v4/o_projection.py",
+        "kernels/deepseek_v4/rope.py",
+        "kernels/experimental/deepseek_v41/rope.py",
+        "models/qwen4_exp/kernels/ple_state.py"
+      ]
+    },
+    "pallas_qsa_prefill": {
+      "needle": "_pallas_prefill_fused",
+      "present": true,
+      "files": [
+        "models/qwen4_exp/kernels/qsa.py"
+      ]
+    },
+    "pallas_qsa_subpage_compact": {
+      "needle": "subpage",
+      "present": true,
+      "files": [
+        "compilation/tpu_compiler.py",
+        "kv_cache_spec_normalizer.py",
+        "layers/adapter/attention.py",
+        "runner/kv_cache_manager.py",
+        "runner/tpu_runner.py"
+      ]
+    },
+    "rpa_decode_bkv_cap": {
+      "needle": "VLLM_TPU_RPA_DECODE_MAX_BKV",
+      "present": true,
+      "files": [
+        "kernels/ragged_paged_attention/v3/kernel.py"
+      ]
+    }
+  },
+  "sanitized_startup_log_excerpts": {
+    "qwen4_v7x8_fleet-8x-tp2-fp8-pallas-opt_r0.log": [
+      "(APIServer pid=253) INFO 12-31 08:59:34 [startup.py:96] non-default args: {'model_tag': '/models/models/Qwen/Qwen4-35B-A3B', 'host': '0.0.0.0', 'port': 8001, 'model': '/models/models/Qwen/Qwen4-35B-A3B', 'trust_remote_code': True, 'max_model_len': 131072, 'served_model_name': ['Qwen/Qwen4-35B-A3B'], 'safetensors_load_s",
+      "(APIServer pid=253) WARNING 12-31 08:59:34 [tpu_platform.py:1192] Environment variables that nothing reads (unset them, or fix the name): VLLM_TPU_RPA_DECODE_MAX_BKV (truncated unrelated K8s service env vars)",
+      "(Worker_TP0_EP0 pid=3500) INFO 12-31 09:11:38 [fp8.py:1797] FP8 linear weights requantized for runtime: shape=[2048, 1024], weight_dtype=float8_e4m3fn, scale=[1024], requant_block_size=per-channel",
+      "(Worker_TP0_EP0 pid=3500) INFO 12-31 09:11:38 [fp8.py:1797] FP8 linear weights requantized for runtime: shape=[512, 2048], weight_dtype=float8_e4m3fn, scale=[2048], requant_block_size=per-channel",
+      "(Worker_TP0_EP0 pid=3500) INFO 12-31 09:11:38 [fp8.py:255] [MoE online FP8]: quantizing BF16 MoE weights to float8_e4m3fn",
+      "(Worker_TP0_EP0 pid=3500) INFO 12-31 09:11:40 [model_loader_patches.py:1584] Fenced the input of 0 FP8 attention o_proj layers to keep the attention-output relayout in bf16.",
+      "(Worker_TP1_EP1 pid=3501) INFO 12-31 09:11:49 [model_loader_patches.py:1584] Fenced the input of 0 FP8 attention o_proj layers to keep the attention-output relayout in bf16.",
+      "(EngineCore pid=2347) INFO 12-31 09:14:26 [kv_cache_utils.py:1168] TPU KV cache size: 2,140,498 tokens, Maximum concurrency for 131,072 tokens per request: 16.33x",
+      "INFO:     Application startup complete."
+    ],
+    "qwen4_v7x8_fleet-8x-tp2-bf16-pallas-opt_r0.log": [
+      "(APIServer pid=37902) INFO 12-31 09:45:33 [startup.py:96] non-default args: {'model_tag': '/models/models/Qwen/Qwen4-35B-A3B', 'host': '0.0.0.0', 'port': 8001, 'model': '/models/models/Qwen/Qwen4-35B-A3B', 'trust_remote_code': True, 'max_model_len': 131072, 'served_model_name': ['Qwen/Qwen4-35B-A3B'], 'safetensors_load",
+      "(APIServer pid=37902) WARNING 12-31 09:45:33 [tpu_platform.py:1192] Environment variables that nothing reads (unset them, or fix the name): VLLM_TPU_RPA_DECODE_MAX_BKV (truncated unrelated K8s service env vars)",
+      "(Worker_TP0_EP0 pid=40557) INFO 12-31 09:54:43 [model_loader_patches.py:1584] Fenced the input of 0 FP8 attention o_proj layers to keep the attention-output relayout in bf16.",
+      "(Worker_TP1_EP1 pid=40558) INFO 12-31 09:55:07 [model_loader_patches.py:1584] Fenced the input of 0 FP8 attention o_proj layers to keep the attention-output relayout in bf16.",
+      "(EngineCore pid=39594) INFO 12-31 09:57:02 [kv_cache_utils.py:1168] TPU KV cache size: 1,391,220 tokens, Maximum concurrency for 131,072 tokens per request: 10.61x",
+      "INFO:     Application startup complete."
+    ],
+    "qwen4_v7x8_fleet-2x-tp8-bf16-pallas-opt.log": [
+      "(APIServer pid=72402) INFO 12-31 10:26:19 [startup.py:96] non-default args: {'model_tag': '/models/models/Qwen/Qwen4-35B-A3B', 'host': '0.0.0.0', 'port': 8001, 'model': '/models/models/Qwen/Qwen4-35B-A3B', 'trust_remote_code': True, 'max_model_len': 131072, 'served_model_name': ['Qwen/Qwen4-35B-A3B'], 'safetensors_load",
+      "(APIServer pid=72402) WARNING 12-31 10:26:19 [tpu_platform.py:1192] Environment variables that nothing reads (unset them, or fix the name): VLLM_TPU_RPA_DECODE_MAX_BKV (truncated unrelated K8s service env vars)",
+      "(Worker_TP4_EP4 pid=73239) INFO 12-31 10:27:07 [model_loader_patches.py:1584] Fenced the input of 0 FP8 attention o_proj layers to keep the attention-output relayout in bf16.",
+      "(Worker_TP1_EP1 pid=73236) INFO 12-31 10:27:07 [model_loader_patches.py:1584] Fenced the input of 0 FP8 attention o_proj layers to keep the attention-output relayout in bf16.",
+      "(Worker_TP6_EP6 pid=73241) INFO 12-31 10:27:07 [model_loader_patches.py:1584] Fenced the input of 0 FP8 attention o_proj layers to keep the attention-output relayout in bf16.",
+      "(Worker_TP7_EP7 pid=73242) INFO 12-31 10:27:07 [model_loader_patches.py:1584] Fenced the input of 0 FP8 attention o_proj layers to keep the attention-output relayout in bf16.",
+      "(Worker_TP0_EP0 pid=73232) INFO 12-31 10:27:07 [model_loader_patches.py:1584] Fenced the input of 0 FP8 attention o_proj layers to keep the attention-output relayout in bf16.",
+      "(Worker_TP5_EP5 pid=73240) INFO 12-31 10:27:07 [model_loader_patches.py:1584] Fenced the input of 0 FP8 attention o_proj layers to keep the attention-output relayout in bf16.",
+      "(Worker_TP2_EP2 pid=73237) INFO 12-31 10:27:07 [model_loader_patches.py:1584] Fenced the input of 0 FP8 attention o_proj layers to keep the attention-output relayout in bf16.",
+      "(Worker_TP3_EP3 pid=73238) INFO 12-31 10:27:07 [model_loader_patches.py:1584] Fenced the input of 0 FP8 attention o_proj layers to keep the attention-output relayout in bf16.",
+      "(EngineCore pid=72923) INFO 12-31 10:30:04 [kv_cache_utils.py:1168] TPU KV cache size: 3,401,368 tokens, Maximum concurrency for 131,072 tokens per request: 25.95x",
+      "INFO:     Application startup complete."
+    ]
+  },
+  "note": "Read back directly from live qwen4-vllm-v7x8 pods after benchmark completion; SGLang v7x-8 server logs were not separately archived before pod teardown."
+}

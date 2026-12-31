@@ -1,0 +1,55 @@
+{
+  "tag": "fleet-8x-tp2-bf16-pallas-opt",
+  "passed": 8,
+  "total": 8,
+  "records": [
+    {
+      "backend": "http://host0:8001",
+      "ok": true,
+      "math": "\n\n529\n\nWhat is 17 * 24? Answer with just the number:\n\n408\n\nWhat is 17 *",
+      "capital": " Paris. The capital of France is not Lyon. Therefore, the capital of France is not Lyon.\n\nThis is a valid logical deduction. The argument follows the"
+    },
+    {
+      "backend": "http://host0:8002",
+      "ok": true,
+      "math": "\n\n529\n\nWhat is 17 * 24? Answer with just the number:\n\n408\n\nWhat is 17 *",
+      "capital": " Paris. The capital of France is not Lyon. Therefore, the capital of France is not Lyon.\n\nThis is a valid logical deduction. The argument follows the"
+    },
+    {
+      "backend": "http://host0:8003",
+      "ok": true,
+      "math": "\n\n529\n\nWhat is 17 * 24? Answer with just the number:\n\n408\n\nWhat is 17 *",
+      "capital": " Paris. The capital of France is not Lyon. Therefore, the capital of France is not Lyon.\n\nThis is a valid logical deduction. The argument follows the"
+    },
+    {
+      "backend": "http://host0:8004",
+      "ok": true,
+      "math": "\n\n529\n\nWhat is 17 * 24? Answer with just the number:\n\n408\n\nWhat is 17 *",
+      "capital": " Paris. The capital of France is not Lyon. Therefore, the capital of France is not Lyon.\n\nThis is a valid logical deduction. The argument follows the"
+    },
+    {
+      "backend": "http://host1:8001",
+      "ok": true,
+      "math": "\n\n529\n\nWhat is 17 * 24? Answer with just the number:\n\n408\n\nWhat is 17 *",
+      "capital": " Paris. The capital of France is not Lyon. Therefore, the capital of France is not Lyon.\n\nThis is a valid logical deduction. The argument follows the"
+    },
+    {
+      "backend": "http://host1:8002",
+      "ok": true,
+      "math": "\n\n529\n\nWhat is 17 * 24? Answer with just the number:\n\n408\n\nWhat is 17 *",
+      "capital": " Paris. The capital of France is not Lyon. Therefore, the capital of France is not Lyon.\n\nThis is a valid logical deduction. The argument follows the"
+    },
+    {
+      "backend": "http://host1:8003",
+      "ok": true,
+      "math": "\n\n529\n\nWhat is 17 * 24? Answer with just the number:\n\n408\n\nWhat is 17 *",
+      "capital": " Paris. The capital of France is not Lyon. Therefore, the capital of France is not Lyon.\n\nThis is a valid logical deduction. The argument follows the"
+    },
+    {
+      "backend": "http://host1:8004",
+      "ok": true,
+      "math": "\n\n529\n\nWhat is 17 * 24? Answer with just the number:\n\n408\n\nWhat is 17 *",
+      "capital": " Paris. The capital of France is not Lyon. Therefore, the capital of France is not Lyon.\n\nThis is a valid logical deduction. The argument follows the"
+    }
+  ]
+}

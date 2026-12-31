@@ -1,10 +1,13 @@
 # Qwen4-35B-A3B on Cloud TPU (PyTorch/TPU)
 
-End-to-end **PyTorch/TPU (`torch_tpu`)** serving benchmarks, XProf diagnostics, analytic roofline modeling, and custom Pallas kernel optimizations for **`Qwen/Qwen4-35B-A3B`** using **`vllm-torchtpu`** and **`sglang-torchtpu`** on **Cloud TPU v7x-16** and **Cloud TPU v5p-16**.
+End-to-end **PyTorch/TPU (`torch_tpu`)** serving benchmarks, XProf diagnostics, analytic roofline modeling, and custom Pallas kernel optimizations for **`Qwen/Qwen4-35B-A3B`** using **`vllm-torchtpu`** and **`sglang-torchtpu`** on **Cloud TPU v7x-16**, **Cloud TPU v7x-8**, and **Cloud TPU v5p-16**.
 
 - **Cloud TPU v7x-16 (`2x2x4`, 16 chips / 32 TensorCores):**
   - **`vllm-torchtpu` (up to `128K` context, `16 × TP=2/EP=2` MoE-FP8 + PLE/RPA & Pre-PLE/RPA BF16, `4 × TP=8/EP=8` BF16):** Combining zero-copy sub-page Pallas Query-Sparse Attention (QSA), Layer-2 `ple_state` `lax.gather` slicing, `RPAd` decode `bkv` capping (`-85.8%` `RPAd` latency, `-92.4%` VREG spills), and selective MoE-only on-load FP8 (`QUANTIZE_ON_LOAD_PREFIXES="experts,shared_expert"`, keeping PLE/GDN/attention in BF16) reaches **`88,825.2 tok/s`** peak (**`87,516.2 tok/s`** `n=3` within-session mean, `5,469.8 tok/s/chip`, `TTFT p50 = 5.17 s`, `TPOT p50 = 39.16 ms`) at `1K/960 c=4096` — **`7.80×`** vs. TPU v5p-16 BF16 (`11,217.6 tok/s`) and **`+23.2%`** vs. the **pre-PLE/RPA** TPU v7x-16 BF16 fleet (`71,036.1 tok/s`; combined MoE-FP8 + PLE/RPA gain). At `32K` long context, `16 × TP=2` MoE-FP8 reaches **`1,208.5 tok/s`** (`154.7K` input tok/s, `n=3` spread `0.06%`, **`11.3×` per-chip** vs. `TP=8` BF16 baseline; `11.4×` on 1 chip), while `4 × TP=8` BF16 cuts `32K` TTFT to **`1.28 s`** (`c=4`) and serves `128K` in `14.06 s` TTFT (`10.18 ms` TPOT). Single-chip (`TP=2`) accuracy matches or exceeds baseline: **`94.0%`** 5-shot GSM8K (`n=200`, vs. `90.0%` `TP=8` BF16 baseline) and **`4/4` (`100%`)** Needle-in-a-Haystack (`29.0K–106.5K` actual prompt tokens).
   - **`sglang-torchtpu` (`<= 2K` context, `16 × TP=2/EP=2` independent BF16):** Stacking Packed `O(T*C)` PLE conv1d (`-12.53 GiB` peak HBM), Megacore Pallas Hyper-Connections (`-73.9%` HC decode time), SparseCore small-batch bypass, and 16 independent per-chip replicas (`SGLANG_TPU_PD_COLOCATED=1`, eliminating single-session `--dp-size 4` libtpu barrier serialization) raises 16-chip BF16 throughput `+32.7%` at `c=2048` (`51,297.0 → 68,072.5 tok/s`) and reaches **`74,625.8 tok/s`** peak (**`74,120.1 tok/s`** `n=3` within-session mean, `4,632.5 tok/s/chip`) at `1K/960 c=4096`. At `c=1`, `sglang` BF16 delivers **`225.5 tok/s`** (`4.34 ms` TPOT, **`+48.0%`** vs. fully-patched `vllm` MoE-FP8 `152.3 tok/s`) and at `c=1024` delivers **`68,612.1 tok/s`** (`+6.6%` vs. `vllm` MoE-FP8). At `c=4096`, `sglang` holds `TPOT p50 = 10.36 ms` by capping active batch at `eff_B ≈ 768` (`19%` of `c=4096`, `~48`/replica), shifting queueing into **`TTFT p50 = 23.38 s` (`p99 = 45.84 s`, `e2e p99 = 51.86 s`)** vs. `vllm` MoE-FP8's `TTFT p50 = 5.17 s` (`p99 = 8.95 s`, `e2e p99 = 44.58 s`). Single-chip `bs=128` BF16 achieves **`93.0%`** 3-shot GSM8K (`n=200`).
+- **Cloud TPU v7x-8 (`2x2x2`, 8 chips / 16 TensorCores — unconfounded matched-patch BF16 vs. MoE-FP8 & `least_inflight` prefix caching):**
+  - **`vllm-torchtpu` (`8 × TP=2/EP=2` MoE-FP8 & matched BF16, both with PLE+RPA; `2 × TP=8/EP=8` BF16):** With identical PLE+RPA patches in pure BF16, `vllm` reaches **`46,442.8 tok/s`** (`5,805.4 tok/s/chip`, peak `46,772.6`, `TTFT p50 = 4.65 s`, `TPOT p50 = 38.21 ms`) at `1K/960 c=2048` — **`+23.8%`** ahead of `sglang` Indep BF16 (`37,499.5 tok/s`) and **`+19.6%`** ahead at `c=1024` (`39,903.0` vs. `33,354.4`). Selective MoE-only FP8 adds a cleanly isolated **`+7.4%`** over matched patched BF16, reaching **`50,050.3 tok/s`** peak (**`49,892.3 tok/s`** `n=3` mean, **`6,236.5 tok/s/chip`**, `97.6%` of 1-chip peak). At `32K` long context, priming a shared `30.4K` prefix (`g=1`) via `least_inflight` routing lifts `8 × TP=2` MoE-FP8 **`2.50×`** over cold (`607.1 → 1,519.4 tok/s`, `76.97%` hit, `3.03 s` TTFT) and BF16 **`2.49×`** (`605.8 → 1,505.5 tok/s`), while `2 × TP=8` serves `128K` in `14.09 s` TTFT (`10.18 ms` TPOT). Direct 8-chip fleet accuracy: **`92.0%`** (MoE-FP8) / **`90.5%`** (BF16) 5-shot GSM8K (`n=200`) and **`4/4`** Needle (`28,965–109,062` actual tokens).
+  - **`sglang-torchtpu` (`<= 2K`, `8 × TP=2` Indep & DP4 BF16, `2 × TP=8` BF16):** `8 × TP=2` Indep leads low-batch latency at **`235.6 tok/s`** (`4.10 ms` TPOT, **`+54.5%`** vs. `vllm` MoE-FP8 / **`+60.1%`** vs. `vllm` BF16) at `512/256 c=1`, and reaches **`37,924.1 tok/s`** peak (**`37,499.5 tok/s`** `n=3` mean, `4,687.4 tok/s/chip`, **`+24.5%`** vs. `DP4` `30,123.2`, holding `10.30 ms` TPOT at `eff_B ≈ 386` with `22.68 s` TTFT p50) at `1K/960 c=2048`. Direct 8-chip fleet accuracy: **`92.5%`** 3-shot GSM8K (`n=200`, `max_gen_toks=512`).
 - **Cloud TPU v5p-16 (`2x2x4`, 16 chips, BF16):** `vllm-torchtpu` Pallas QSA + mixed-batch + `ple_state` reaches **`486.39 tok/s`** cold (`761.97 tok/s` with `30.4K` prefix cache) on `32K/256 c=32` (**`5.58×`** vs. baseline) and **`11,217.59 tok/s`** on `1K/960 c=256` (`90.0%` 5-shot GSM8K, `4/4` Needle). `sglang-torchtpu` Packed PLE + Pallas HC reaches **`20,388.06 tok/s`** on `1K/960 c=512` (`99.8%` linear scaling, **`+81.8%`** vs. vLLM v5p peak, `90.0%` 5-shot GSM8K).
 
 ---
@@ -15,8 +18,8 @@ End-to-end **PyTorch/TPU (`torch_tpu`)** serving benchmarks, XProf diagnostics, 
 |---|---|
 | **Model & License** | `Qwen/Qwen4-35B-A3B` — **Apache-2.0** (permissive commercial use, modification, and redistribution; no territorial, revenue, or user-count restrictions) |
 | **Architecture & Precision** | 35B total / ~3B active MoE (`40` layers: `30` Gated DeltaNet linear-attention + `10` Query-Sparse Attention selecting top-512 4-token blocks = `2,048` keys/query; `256` routed experts top-8 + `1` shared expert; `4`-stream Hyper-Connections; Layer-2 Per-Layer Embedding); **BF16** (both engines on v5p and v7x) and selective **MoE-only FP8** (`experts,shared_expert` on `vllm-torchtpu` v7x, preserving BF16 PLE/GDN/attention) |
-| **Engines (PyTorch/TPU only, pinned digests)** | `vllm-torchtpu`: `vllm/vllm-torchtpu:nightly-20261217-3931756-v0.34.0@sha256:49919dc6469a29679c2892e4f9d0a2909e2c75de5db0ff801964e94e5ea57436`; `sglang-torchtpu`: `lmsysorg/sglang:nightly-dev-tpu-20261230-9f14796@sha256:cf467c50b7467935755bf4794d48b1c4cc60177588c2568a2df936add47b629c` (v7x-16) and `nightly-dev-tpu-20261225-b502d91@sha256:c43f076ca11f8b89389c02a5a760a3b14253a525fede0c3d86d70747bf18fecd` (v5p-16) |
-| **TPU v7x-16 Topology** | Cloud TPU **v7x** (`2x2x4`, `16` physical chips / `32` TensorCores across `4` hosts × `4` chips/host; spec sheet: `192 GiB` HBM/chip = `3,072 GiB`/slice, `7,380 GB/s` HBM BW/chip, `2,307 TFLOP/s` BF16 & `4,614 TFLOP/s` FP8/chip; XProf `get_device_information` reports `189.48 GiB` usable HBM, `7,372.3 GB/s`, `2,057.5 TFLOP/s` BF16); benchmarked in `16 × TP=2/EP=2` and `4 × TP=8/EP=8` |
+| **Engines (PyTorch/TPU only, pinned digests)** | `vllm-torchtpu`: `vllm/vllm-torchtpu:nightly-20261217-3931756-v0.34.0@sha256:49919dc6469a29679c2892e4f9d0a2909e2c75de5db0ff801964e94e5ea57436`; `sglang-torchtpu`: `lmsysorg/sglang:nightly-dev-tpu-20261230-9f14796@sha256:cf467c50b7467935755bf4794d48b1c4cc60177588c2568a2df936add47b629c` (v7x-16 & v7x-8) and `nightly-dev-tpu-20261225-b502d91@sha256:c43f076ca11f8b89389c02a5a760a3b14253a525fede0c3d86d70747bf18fecd` (v5p-16) |
+| **TPU v7x-16 & v7x-8 Topologies** | Cloud TPU **v7x** (`v7x-16`: `2x2x4`, `16` chips / `32` TensorCores across `4` hosts × `4` chips/host, `3,072 GiB` HBM; `v7x-8`: `2x2x2`, `8` chips / `16` TensorCores across `2` hosts × `4` chips/host, `1,536 GiB` HBM; spec sheet: `192 GiB` HBM/chip, `7,380 GB/s` HBM BW/chip, `2,307 TFLOP/s` BF16 & `4,614 TFLOP/s` FP8/chip; XProf `get_device_information` reports `189.48 GiB` usable HBM, `7,372.3 GB/s`, `2,057.5 TFLOP/s` BF16); benchmarked in `16×TP=2`/`4×TP=8` (`v7x-16`) and `8×TP=2`/`2×TP=8` (`v7x-8`) |
 | **TPU v5p-16 Topology** | Cloud TPU **v5p** (`2x2x4`, `16` chips across `4` hosts × `4` chips/host, `95.73 GiB` HBM/chip = `1,532 GiB`/slice, `2,764.8 GB/s` HBM BW/chip, `459 TFLOP/s` BF16/chip); benchmarked in `TP=4`, `TP=8`, and `4 × TP=4` |
 
 ---
@@ -51,6 +54,38 @@ All multi-replicate cells report the `n=3` sequential within-session arithmetic 
 | `128K/256` (`c=4`) | — | **`61.4`** (`3.8/ch`) \| **`14,056.7 ms`** \| **`10.18 ms`** | Full `128K` cold serving with `0` failures (`4/4` 1-replica Needle) |
 
 ![TPU v7x-16 Long Context & Cross-Gen Comparison](assets/v7x-16/04_v7x16_long_context_and_v5p_vs_v7x.png)
+
+---
+
+## Main Results: Cloud TPU v7x-8 (8 Chips / 16 TensorCores)
+
+All multi-replicate cells report the `n=3` sequential within-session arithmetic mean (`0` failed requests, `0.0%` cold prefix-cache hit rate across all `vllm` fleets; raw JSONs in [results/v7x-8/](results/v7x-8/), full programmatically generated matrix including `DP4` and `2×TP=8` in [comparisons/v7x-8-vllm-vs-sglang.md](comparisons/v7x-8-vllm-vs-sglang.md)). Both `vllm` `8×TP=2` fleets ran with the **exact same PLE + RPA patch stack**, providing an unconfounded pure-BF16 comparison against `sglang` Indep BF16 and a clean MoE-FP8 isolation.
+
+### 1. 8-Chip Short-Context Fleet (`<= 2K`, Unconfounded BF16 & MoE-FP8)
+
+| Workload (`ISL/OSL`, conc.) | `vllm` `8×TP=2` **MoE-FP8 + PLE/RPA** | `vllm` `8×TP=2` **BF16 + PLE/RPA** | `sglang` `8×TP=2` **Indep BF16** | Key Comparison |
+|---|---:|---:|---:|---|
+| `512/256 c=1` (cold) | `152.6` (`19.1/ch`) \| `43.0 ms` \| `6.41 ms` | `147.2` (`18.4/ch`) \| `45.1 ms` \| `6.64 ms` | **`235.6`** (`29.5/ch`) \| **`40.9 ms`** \| **`4.10 ms`** | **SGLang `+54.5%`** vs. vLLM MoE-FP8 (`+60.1%` vs. matched vLLM BF16) |
+| `1K/960 c=512` (cold) | **`32,261.5`** (`4,032.7/ch`) \| `845.4 ms` \| `14.74 ms` | `29,209.1` (`3,651.1/ch`) \| **`840.0 ms`** \| `16.11 ms` | `31,181.7` (`3,897.7/ch`) \| `1,233.2 ms` \| **`10.34 ms`** | **vLLM FP8 `+3.5%`** vs. SGLang; SGLang `+6.8%` vs. vLLM BF16 (`1.56×` lower TPOT) |
+| `1K/960 c=1024` (`n=3`) | **`42,646.8`** (`5,330.8/ch`) \| `1,212.8 ms`\* \| `22.29 ms` | `39,903.0` (`4,987.9/ch`) \| **`863.3 ms`** \| `24.03 ms` | `33,354.4` (`4,169.3/ch`) \| `11,936.8 ms` \| **`10.20 ms`** | **Matched vLLM BF16 `+19.6%`** tok/s & **`13.8×` lower TTFT** vs. SGLang; MoE-FP8 `+6.9%` over BF16 |
+| `1K/960 c=2048` (`n=3`) | **`49,892.3`** (`6,236.5/ch`, peak `50,050.3`) \| `4,657.0 ms` \| `35.53 ms` | `46,442.8` (`5,805.4/ch`, peak `46,772.6`) \| **`4,651.2 ms`** \| `38.21 ms` | `37,499.5` (`4,687.4/ch`, peak `37,924.1`) \| `22,681.0 ms` \| **`10.30 ms`** | **Matched vLLM BF16 `+23.8%`** tok/s & **`4.88×` lower TTFT** vs. SGLang; **MoE-FP8 `+7.4%`** over BF16 (`eff_B ≈ 386` vs. `1,773`) |
+| **Direct 8-Chip Fleet Accuracy** | **`92.0%`** *(5-shot, `max_gen=1024`, GSM8K `n=200`; `4/4` Needle `29.0K–109.1K` actual)* | **`90.5%`** *(5-shot, `max_gen=1024`, GSM8K `n=200`; `4/4` Needle `29.0K–109.1K` actual)* | **`92.5%`** *(3-shot, `max_gen=512`, GSM8K `n=200`)* | Direct fleet evals confirm full quality (`8/8` anti-collapse smoke checks archived on vLLM) |
+
+*\*Run 2 of `vllm` MoE-FP8 `c=1024` had a transient TTFT spike (`[865.6, 1,904.7, 868.0] ms` → `1,212.8 ms` mean; `r1/r3` matched BF16's `863.3 ms`).*
+
+![TPU v7x-8 Unconfounded Fleet Scaling](assets/v7x-8/01_v7x8_fleet_scaling_vllm_vs_sglang.png)
+
+### 2. 8-Chip Long-Context Serving (`32K`–`128K`, `vllm-torchtpu`) & `least_inflight` Prefix Caching
+
+| Workload (`ISL/OSL`) | `vllm` `8×TP=2` MoE-FP8 + PLE/RPA | `vllm` `8×TP=2` BF16 + PLE/RPA | `vllm` `2×TP=8` BF16 (`2` replicas) | Comparison |
+|---|---:|---:|---:|---|
+| `32K/256` low conc. (`c=8` vs. `c=2`) | **`414.4`** (`51.8/ch`) \| `2,958.2 ms` \| **`7.66 ms`** | `411.2` (`51.4/ch`) \| `2,954.9 ms` \| `7.87 ms` | `155.7` (`19.5/ch`) \| **`1,281.6 ms`** \| `7.86 ms` | `2×TP=8` cuts 32K TTFT **`2.31×`**; `8×TP=2` delivers **`2.66×`** tok/s |
+| `32K/256` cold high conc. (`c=64` vs. `c=16`, `n=3`) | **`607.1`** (`75.9/ch`, `77.7K in/s`) \| `8,828.7 ms` \| `70.10 ms` | `605.8` (`75.7/ch`) \| `8,782.9 ms` \| `70.37 ms` | `291.3` (`36.4/ch`) \| **`3,961.1 ms`** \| **`39.30 ms`** | `8×TP=2` delivers **`2.08×`** tok/s (`99.5%` per-chip parity vs. `v7x-16`); FP8 & BF16 tie (`+0.2%`) |
+| `32K/256` `30.4K` pfx (`c=64` vs. `c=16`, `g=1`, `n=3`) | **`1,519.4`** (`189.9/ch`) \| `3,033.7 ms` \| `19.52 ms` | `1,505.5` (`188.2/ch`) \| `3,047.0 ms` \| `19.92 ms` | `637.5` (`79.7/ch`) \| **`1,338.0 ms`** \| **`16.93 ms`** | **`least_inflight` unlocks `2.50×`** over cold (`76.97%` hit, `2.91×` lower TTFT) on `8×TP=2` and **`2.19×`** (`82.01%` hit) on `2×TP=8` |
+| `64K/256` (`c=32` vs. `c=8`) | **`197.1`** (`24.6/ch`) \| `23,254.3 ms` \| `70.52 ms` | `196.9` (`24.6/ch`) \| `23,227.8 ms` \| `70.76 ms` | `103.1` (`12.9/ch`) \| **`10,230.9 ms`** \| **`37.47 ms`** | `8×TP=2` delivers **`1.91×`** tok/s; `2×TP=8` cuts TTFT **`2.27×`** |
+| `128K/256` (`c=2`) | — | — | **`30.6`** (`3.8/ch`) \| **`14,087.5 ms`** \| **`10.18 ms`** | Full `128K` cold serving with `0` failures |
+
+![TPU v7x-8 32K Prefix Caching & Cross-Topology Scaling](assets/v7x-8/03_v7x8_long_context_and_cross_topology_scaling.png)
 
 ---
 
@@ -89,7 +124,9 @@ All comparisons are measured in BF16 against the initial `vllm-torchtpu` baselin
 
 ## How to Reproduce
 
-### 1. Cloud TPU v7x-16 (`16 × TP=2/EP=2` — 4 Independent Replicas per Host)
+### 1. Cloud TPU v7x-16 (`16 × TP=2/EP=2`) & Cloud TPU v7x-8 (`8 × TP=2/EP=2`) — 4 Independent Replicas per Host
+
+Use [manifests/v7x-16/](manifests/v7x-16/) (`4` hosts × `4` replicas = `16` chips) or [manifests/v7x-8/](manifests/v7x-8/) (`2` hosts × `4` replicas = `8` chips); the per-replica server commands below are identical on both topologies (for pure BF16 `vllm-torchtpu`, omit `QUANTIZE_ON_LOAD_PREFIXES` and `MOE_REQUANTIZE_WEIGHT_DTYPE`).
 
 **`vllm-torchtpu` (MoE-only FP8 + Zero-Copy Pallas QSA + PLE + RPA Opt, up to `128K`):**
 ```bash
@@ -106,7 +143,7 @@ unset MEGASCALE_COORDINATOR_ADDRESS MEGASCALE_NUM_SLICES MEGASCALE_SLICE_ID \
       TPU_PROCESS_ADDRESSES TORCH_TPU_TOPOLOGY
 export TPU_WORKER_HOSTNAMES=localhost TPU_WORKER_ID=0
 
-# Per-chip replica r in {0,1,2,3} on each of the 4 hosts (VLLM_TPU_DEVICE_ORDER="0,1" .. "6,7")
+# Per-chip replica r in {0,1,2,3} on each host (4 hosts on v7x-16; 2 hosts on v7x-8; VLLM_TPU_DEVICE_ORDER="0,1" .. "6,7")
 ALLOW_MULTIPLE_LIBTPU_LOAD=1 TPU_HOST_BOUNDS=1,1,1 TPU_CHIPS_PER_HOST_BOUNDS=1,1,1 TPU_TOPOLOGY=1x1x1 \
   VLLM_TPU_DEVICE_ORDER="0,1" MASTER_ADDR=127.0.0.1 MASTER_PORT=29501 \
   TORCH_TPU_SLICEBUILDER_ADDRESSES="localhost:29601,localhost:29602" \
@@ -133,7 +170,7 @@ unset MEGASCALE_COORDINATOR_ADDRESS MEGASCALE_NUM_SLICES MEGASCALE_SLICE_ID \
       TPU_PROCESS_ADDRESSES TORCH_TPU_TOPOLOGY SGLANG_TPU_VL_TEXT_ONLY_EXTEND
 export TPU_WORKER_HOSTNAMES=localhost TPU_WORKER_ID=0
 
-# Per-chip replica r in {0,1,2,3} on each of the 4 hosts (--base-gpu-id 0,2,4,6; ports 30001..30004)
+# Per-chip replica r in {0,1,2,3} on each host (4 hosts on v7x-16; 2 hosts on v7x-8; --base-gpu-id 0,2,4,6; ports 30001..30004)
 SGLANG_PLATFORM=tpu_oot SGLANG_TPU_PD_COLOCATED=1 ALLOW_MULTIPLE_LIBTPU_LOAD=1 \
   SGLANG_TPU_VIT_PRECOMPILE_SIZES="" \
   TPU_HOST_BOUNDS=1,1,1 TPU_CHIPS_PER_HOST_BOUNDS=1,1,1 TPU_TOPOLOGY=1x1x1 TPU_SKIP_MDS_QUERY=true \
@@ -159,7 +196,9 @@ MAX_MODEL_LEN=2048 MAX_RUNNING_REQS=128 MEM_FRACTION_STATIC=0.65 PREFIX_CACHING=
 
 # Regenerate programmatic comparison tables & PNG charts directly from raw JSONs
 python3 scripts/generate_comparison_v7x16.py
+python3 scripts/generate_comparison_v7x8.py
 uv run --with matplotlib --with numpy python3 scripts/generate_charts_v7x16.py
+uv run --with matplotlib --with numpy python3 scripts/generate_charts_v7x8.py
 uv run --with matplotlib --with numpy python3 scripts/generate_charts.py
 ```
 
@@ -168,6 +207,7 @@ uv run --with matplotlib --with numpy python3 scripts/generate_charts.py
 ## Detailed Comparisons, Optimization Appendix & Raw Artifacts
 
 - **Cloud TPU v7x-16 full comparison:** [comparisons/v7x-16-vllm-vs-sglang.md](comparisons/v7x-16-vllm-vs-sglang.md) | **Charts:** [assets/v7x-16/](assets/v7x-16/) | **Raw JSONs & XProf/Roofline:** [results/v7x-16/](results/v7x-16/)
+- **Cloud TPU v7x-8 full comparison:** [comparisons/v7x-8-vllm-vs-sglang.md](comparisons/v7x-8-vllm-vs-sglang.md) | **Charts:** [assets/v7x-8/](assets/v7x-8/) | **Raw JSONs:** [results/v7x-8/](results/v7x-8/)
 - **Cloud TPU v5p-16 full comparison:** [comparisons/v5p-16-vllm-vs-sglang.md](comparisons/v5p-16-vllm-vs-sglang.md) | **Long-context & prefix caching:** [comparisons/prefix-caching-and-long-context.md](comparisons/prefix-caching-and-long-context.md) | **Raw JSONs:** [results/v5p-16/](results/v5p-16/)
 - **Complete optimization log (what worked, what did not work, XProf breakdowns, custom Pallas kernels, accuracy evals, caveats):** [APPENDIX.md](APPENDIX.md)
 - **Patches:** [patches/](patches/) | **Sanitized GKE manifests:** [manifests/](manifests/)
