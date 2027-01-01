@@ -8,5 +8,9 @@ __pycache__/
 .DS_Store
 *.tmp
 *.log
+*.pb
+*.pb.gz
 scratch_v7x16/
 results/v7x-16/tpu-agent-suite/xprof/
+results/v7x-8/training/xprof/
+results/v7x-8/training/logs/

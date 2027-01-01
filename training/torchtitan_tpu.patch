@@ -1,0 +1,92 @@
+diff --git a/torchtitan/distributed/parallelism_context.py b/torchtitan/distributed/parallelism_context.py
+index 6f2d205..ad18a2f 100644
+--- a/torchtitan/distributed/parallelism_context.py
++++ b/torchtitan/distributed/parallelism_context.py
+@@ -48,12 +48,8 @@ def init_device_mesh(
+         and hasattr(torch, "tpu")
+         and hasattr(torch.tpu, "topology_aware_mesh")
+     ):
+-        if "preserve_rank_order" not in inspect.signature(DeviceMesh.__init__).parameters:
+-            raise ValueError(
+-                "enable_tpu_topo_mesh needs DeviceMesh(preserve_rank_order=...), "
+-                f"which torch {torch.__version__} lacks (torch>=2.15 has it). "
+-                "Upgrade torch, or pass --parallelism.no-enable_tpu_topo_mesh."
+-            )
++        # _TORCH213_TOPO_SHIM: torch 2.13 supports new_group(..., sort_ranks=False)
++        _has_pro = "preserve_rank_order" in inspect.signature(DeviceMesh.__init__).parameters
+         if topo_mesh_shape is not None:
+             if not topo_mesh_shape or any(d < 1 for d in topo_mesh_shape):
+                 raise ValueError(
+@@ -106,11 +102,25 @@ def init_device_mesh(
+         # sub-group ranks are sorted ascending, which scrambles the physical
+         # device order and makes XLA fall back from the fast N-D SparseCore
+         # collective strategy to a slow 1-D ring.
++        if _has_pro:
++            return DeviceMesh(
++                device_type,
++                rank_mesh,
++                mesh_dim_names=mesh_dim_names,
++                preserve_rank_order=True,
++            )
++        from torch.distributed import device_mesh as _dm
++        if not getattr(_dm, "_tpu_topo_patched", False):
++            _orig_ng = _dm.new_group
++            def _ng_nosort(*args, **kwargs):
++                kwargs.setdefault("sort_ranks", False)
++                return _orig_ng(*args, **kwargs)
++            _dm.new_group = _ng_nosort
++            _dm._tpu_topo_patched = True
+         return DeviceMesh(
+             device_type,
+             rank_mesh,
+             mesh_dim_names=mesh_dim_names,
+-            preserve_rank_order=True,
+         )
+ 
+     return torch_init_device_mesh(
+diff --git a/torchtitan/experiments/graph_trainer/memory_policy.py b/torchtitan/experiments/graph_trainer/memory_policy.py
+index d450d99..88ec27a 100644
+--- a/torchtitan/experiments/graph_trainer/memory_policy.py
++++ b/torchtitan/experiments/graph_trainer/memory_policy.py
+@@ -32,7 +32,12 @@ from torch._functorch.partitioners import (
+     NodeInfo,
+ )
+ from torch.utils._ordered_set import OrderedSet
+-from torch.utils.checkpoint import _is_cacheable_effect, CheckpointPolicy
++from torch.utils.checkpoint import CheckpointPolicy
++try:
++    from torch.utils.checkpoint import _is_cacheable_effect
++except ImportError:
++    def _is_cacheable_effect(target):
++        return False
+ 
+ from torchtitan.distributed.activation_checkpoint import _get_default_save_ops
+ from torchtitan.distributed.fsdp import get_fsdp_reshard_after_forward_policy
+diff --git a/torchtitan/experiments/tpu/graph_trainer/collectives.py b/torchtitan/experiments/tpu/graph_trainer/collectives.py
+index 825b899..9898bb2 100644
+--- a/torchtitan/experiments/tpu/graph_trainer/collectives.py
++++ b/torchtitan/experiments/tpu/graph_trainer/collectives.py
+@@ -60,6 +60,7 @@ def is_collective(node: torch.fx.Node) -> bool:
+       or is_reduce_scatter(node)
+       or is_all_reduce_tensor(node)
+       or is_all_to_all_tensor(node)
++      or (op_name(node) or "").endswith("::all_to_all_single")
+   )
+ 
+ 
+diff --git a/torchtitan/experiments/tpu/graph_trainer/graph_split.py b/torchtitan/experiments/tpu/graph_trainer/graph_split.py
+index d085ffe..1c89cce 100644
+--- a/torchtitan/experiments/tpu/graph_trainer/graph_split.py
++++ b/torchtitan/experiments/tpu/graph_trainer/graph_split.py
+@@ -1195,8 +1195,10 @@ def split_forward_graph_by_layer(
+     producer = collective_producer(node)
+     if is_wait_tensor(node):
+       if producer not in partition_map:
++        arg0 = node.args[0] if node.args else None
++        arg0_info = f"{arg0.name} op={arg0.op} target={arg0.target} args={[getattr(a, "name", a) for a in arg0.args[:3]]}" if isinstance(arg0, torch.fx.Node) else repr(arg0)
+         raise ValueError(
+-            f"Collective producer for {node.name!r} is not partitioned"
++            f"Collective producer for {node.name!r} is not partitioned | producer={producer!r} arg0=({arg0_info}) in_ao={producer in ao_nodes}"
+         )
+       partition_map[node] = partition_map[producer]
+       remaining_waits = pending_collectives[producer] - 1

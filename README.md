@@ -1,6 +1,6 @@
 # Qwen4-35B-A3B on Cloud TPU (PyTorch/TPU)
 
-End-to-end **PyTorch/TPU (`torch_tpu`)** serving benchmarks, XProf diagnostics, analytic roofline modeling, and custom Pallas kernel optimizations for **`Qwen/Qwen4-35B-A3B`** using **`vllm-torchtpu`** and **`sglang-torchtpu`** on **Cloud TPU v7x-16**, **Cloud TPU v7x-8**, and **Cloud TPU v5p-16**.
+End-to-end **PyTorch/TPU (`torch_tpu`)** serving and **TorchTitan training** benchmarks, XProf diagnostics, analytic roofline modeling, and custom Pallas kernel optimizations for **`Qwen/Qwen4-35B-A3B`** using **`vllm-torchtpu`**, **`sglang-torchtpu`**, and **`TorchTitan`** on **Cloud TPU v7x-16**, **Cloud TPU v7x-8**, and **Cloud TPU v5p-16**.
 
 - **Cloud TPU v7x-16 (`2x2x4`, 16 chips / 32 TensorCores):**
   - **`vllm-torchtpu` (up to `128K` context, `16 × TP=2/EP=2` MoE-FP8 + PLE/RPA & Pre-PLE/RPA BF16, `4 × TP=8/EP=8` BF16):** Combining zero-copy sub-page Pallas Query-Sparse Attention (QSA), Layer-2 `ple_state` `lax.gather` slicing, `RPAd` decode `bkv` capping (`-85.8%` `RPAd` latency, `-92.4%` VREG spills), and selective MoE-only on-load FP8 (`QUANTIZE_ON_LOAD_PREFIXES="experts,shared_expert"`, keeping PLE/GDN/attention in BF16) reaches **`88,825.2 tok/s`** peak (**`87,516.2 tok/s`** `n=3` within-session mean, `5,469.8 tok/s/chip`, `TTFT p50 = 5.17 s`, `TPOT p50 = 39.16 ms`) at `1K/960 c=4096` — **`7.80×`** vs. TPU v5p-16 BF16 (`11,217.6 tok/s`) and **`+23.2%`** vs. the **pre-PLE/RPA** TPU v7x-16 BF16 fleet (`71,036.1 tok/s`; combined MoE-FP8 + PLE/RPA gain). At `32K` long context, `16 × TP=2` MoE-FP8 reaches **`1,208.5 tok/s`** (`154.7K` input tok/s, `n=3` spread `0.06%`, **`11.3×` per-chip** vs. `TP=8` BF16 baseline; `11.4×` on 1 chip), while `4 × TP=8` BF16 cuts `32K` TTFT to **`1.28 s`** (`c=4`) and serves `128K` in `14.06 s` TTFT (`10.18 ms` TPOT). Single-chip (`TP=2`) accuracy matches or exceeds baseline: **`94.0%`** 5-shot GSM8K (`n=200`, vs. `90.0%` `TP=8` BF16 baseline) and **`4/4` (`100%`)** Needle-in-a-Haystack (`29.0K–106.5K` actual prompt tokens).
@@ -8,6 +8,7 @@ End-to-end **PyTorch/TPU (`torch_tpu`)** serving benchmarks, XProf diagnostics, 
 - **Cloud TPU v7x-8 (`2x2x2`, 8 chips / 16 TensorCores — unconfounded matched-patch BF16 vs. MoE-FP8 & `least_inflight` prefix caching):**
   - **`vllm-torchtpu` (`8 × TP=2/EP=2` MoE-FP8 & matched BF16, both with PLE+RPA; `2 × TP=8/EP=8` BF16):** With identical PLE+RPA patches in pure BF16, `vllm` reaches **`46,442.8 tok/s`** (`5,805.4 tok/s/chip`, peak `46,772.6`, `TTFT p50 = 4.65 s`, `TPOT p50 = 38.21 ms`) at `1K/960 c=2048` — **`+23.8%`** ahead of `sglang` Indep BF16 (`37,499.5 tok/s`) and **`+19.6%`** ahead at `c=1024` (`39,903.0` vs. `33,354.4`). Selective MoE-only FP8 adds a cleanly isolated **`+7.4%`** over matched patched BF16, reaching **`50,050.3 tok/s`** peak (**`49,892.3 tok/s`** `n=3` mean, **`6,236.5 tok/s/chip`**, `97.6%` of 1-chip peak). At `32K` long context, priming a shared `30.4K` prefix (`g=1`) via `least_inflight` routing lifts `8 × TP=2` MoE-FP8 **`2.50×`** over cold (`607.1 → 1,519.4 tok/s`, `76.97%` hit, `3.03 s` TTFT) and BF16 **`2.49×`** (`605.8 → 1,505.5 tok/s`), while `2 × TP=8` serves `128K` in `14.09 s` TTFT (`10.18 ms` TPOT). Direct 8-chip fleet accuracy: **`92.0%`** (MoE-FP8) / **`90.5%`** (BF16) 5-shot GSM8K (`n=200`) and **`4/4`** Needle (`28,965–109,062` actual tokens).
   - **`sglang-torchtpu` (`<= 2K`, `8 × TP=2` Indep & DP4 BF16, `2 × TP=8` BF16):** `8 × TP=2` Indep leads low-batch latency at **`235.6 tok/s`** (`4.10 ms` TPOT, **`+54.5%`** vs. `vllm` MoE-FP8 / **`+60.1%`** vs. `vllm` BF16) at `512/256 c=1`, and reaches **`37,924.1 tok/s`** peak (**`37,499.5 tok/s`** `n=3` mean, `4,687.4 tok/s/chip`, **`+24.5%`** vs. `DP4` `30,123.2`, holding `10.30 ms` TPOT at `eff_B ≈ 386` with `22.68 s` TTFT p50) at `1K/960 c=2048`. Direct 8-chip fleet accuracy: **`92.5%`** 3-shot GSM8K (`n=200`, `max_gen_toks=512`).
+  - **`TorchTitan` Training (`torch_tpu`, BF16, `SimpleFSDP`, `16` TensorCores):** Combining BF16 FSDP gradient reduction, exclusion of the row-sharded 20.48B Layer-2 PLE table from SimpleFSDP (`0.00 ms` accidental All-Gather vs. `20.60 ms` baseline), custom VMEM Pallas 4-Stream Hyper-Connection kernels (`hc_grouped_rmsnorm` + `hc_gated_up_mix`, `62–83%` of peak Ironwood HBM BW, verified against real Hugging Face `layers.0.attn_hyper_connection.*` weights), `32K tok/TC` (`524K tok/step`) microbatching, and `layers_per_executable=4` (`3:1` GDN:QSA period alignment) lifts fixed-`4K` throughput **`1.20×`** (`11,540 → 13,808 tok/s/chip`) and `32K tok/TC` `Full-AC` throughput **`1.46×`** (**`16,874 tok/s/chip` = `134,992 tok/s`**, `15.59%` True Causal MFU) while retaining **full FP32 master weights and FP32 AdamW**. Switching to **BF16 weights + BF16 AdamW** (`dtype="bfloat16"`, `moment_dtype="parameter"`, halving AdamW HBM `32.68 → 16.35 GiB/TC`) unlocks `32K tok/TC` `tpu_selective` AC, reaching **`17,558 tok/s/chip` (`140,464 tok/s`, `1.52×` TPS, `16.23%` True Causal MFU, `n=2` spread `0.046%`)** at `4K b=8`, `17,096 tok/s/chip` (`18.04%` True Causal MFU) at `16K b=2`, and `16,512 tok/s/chip` (`1.43×` TPS, **`20.30%` True Causal MFU / `468.4 TFLOPS/chip`**, `n=2` spread `0.048%`) at `32K b=1` (dense causal `SplashAttention` + local 1-block `TpuQSAIndexer` proxy gate). XProf hardware counters (`step8` full step) confirm BF16 MXU rises **`19.68% → 28.34%`** while exposed collectives drop **`30.88% → 8.49%`**.
 - **Cloud TPU v5p-16 (`2x2x4`, 16 chips, BF16):** `vllm-torchtpu` Pallas QSA + mixed-batch + `ple_state` reaches **`486.39 tok/s`** cold (`761.97 tok/s` with `30.4K` prefix cache) on `32K/256 c=32` (**`5.58×`** vs. baseline) and **`11,217.59 tok/s`** on `1K/960 c=256` (`90.0%` 5-shot GSM8K, `4/4` Needle). `sglang-torchtpu` Packed PLE + Pallas HC reaches **`20,388.06 tok/s`** on `1K/960 c=512` (`99.8%` linear scaling, **`+81.8%`** vs. vLLM v5p peak, `90.0%` 5-shot GSM8K).
 
 ---
@@ -18,7 +19,7 @@ End-to-end **PyTorch/TPU (`torch_tpu`)** serving benchmarks, XProf diagnostics, 
 |---|---|
 | **Model & License** | `Qwen/Qwen4-35B-A3B` — **Apache-2.0** (permissive commercial use, modification, and redistribution; no territorial, revenue, or user-count restrictions) |
 | **Architecture & Precision** | 35B total / ~3B active MoE (`40` layers: `30` Gated DeltaNet linear-attention + `10` Query-Sparse Attention selecting top-512 4-token blocks = `2,048` keys/query; `256` routed experts top-8 + `1` shared expert; `4`-stream Hyper-Connections; Layer-2 Per-Layer Embedding); **BF16** (both engines on v5p and v7x) and selective **MoE-only FP8** (`experts,shared_expert` on `vllm-torchtpu` v7x, preserving BF16 PLE/GDN/attention) |
-| **Engines (PyTorch/TPU only, pinned digests)** | `vllm-torchtpu`: `vllm/vllm-torchtpu:nightly-20261217-3931756-v0.34.0@sha256:49919dc6469a29679c2892e4f9d0a2909e2c75de5db0ff801964e94e5ea57436`; `sglang-torchtpu`: `lmsysorg/sglang:nightly-dev-tpu-20261230-9f14796@sha256:cf467c50b7467935755bf4794d48b1c4cc60177588c2568a2df936add47b629c` (v7x-16 & v7x-8) and `nightly-dev-tpu-20261225-b502d91@sha256:c43f076ca11f8b89389c02a5a760a3b14253a525fede0c3d86d70747bf18fecd` (v5p-16) |
+| **Engines (PyTorch/TPU only, pinned digests)** | `vllm-torchtpu`: `vllm/vllm-torchtpu:nightly-20261217-3931756-v0.34.0@sha256:49919dc6469a29679c2892e4f9d0a2909e2c75de5db0ff801964e94e5ea57436`; `sglang-torchtpu`: `lmsysorg/sglang:nightly-dev-tpu-20261230-9f14796@sha256:cf467c50b7467935755bf4794d48b1c4cc60177588c2568a2df936add47b629c` (v7x-16 & v7x-8) and `nightly-dev-tpu-20261225-b502d91@sha256:c43f076ca11f8b89389c02a5a760a3b14253a525fede0c3d86d70747bf18fecd` (v5p-16); **Training:** `TorchTitan` (`torch 2.13.0` + `torch_tpu` + `jax 0.12.0`, `TpuGraphTrainer`, SimpleFSDP, Tokamax GDN, SplashAttention, MegaBlox GMM, custom Pallas 4-Stream HC) |
 | **TPU v7x-16 & v7x-8 Topologies** | Cloud TPU **v7x** (`v7x-16`: `2x2x4`, `16` chips / `32` TensorCores across `4` hosts × `4` chips/host, `3,072 GiB` HBM; `v7x-8`: `2x2x2`, `8` chips / `16` TensorCores across `2` hosts × `4` chips/host, `1,536 GiB` HBM; spec sheet: `192 GiB` HBM/chip, `7,380 GB/s` HBM BW/chip, `2,307 TFLOP/s` BF16 & `4,614 TFLOP/s` FP8/chip; XProf `get_device_information` reports `189.48 GiB` usable HBM, `7,372.3 GB/s`, `2,057.5 TFLOP/s` BF16); benchmarked in `16×TP=2`/`4×TP=8` (`v7x-16`) and `8×TP=2`/`2×TP=8` (`v7x-8`) |
 | **TPU v5p-16 Topology** | Cloud TPU **v5p** (`2x2x4`, `16` chips across `4` hosts × `4` chips/host, `95.73 GiB` HBM/chip = `1,532 GiB`/slice, `2,764.8 GB/s` HBM BW/chip, `459 TFLOP/s` BF16/chip); benchmarked in `TP=4`, `TP=8`, and `4 × TP=4` |
 
@@ -86,6 +87,33 @@ All multi-replicate cells report the `n=3` sequential within-session arithmetic 
 | `128K/256` (`c=2`) | — | — | **`30.6`** (`3.8/ch`) \| **`14,087.5 ms`** \| **`10.18 ms`** | Full `128K` cold serving with `0` failures |
 
 ![TPU v7x-8 32K Prefix Caching & Cross-Topology Scaling](assets/v7x-8/03_v7x8_long_context_and_cross_topology_scaling.png)
+
+### 3. 8-Chip TorchTitan Training (`torch_tpu`, `SimpleFSDP` on 16 TensorCores)
+
+All 29 completed training runs (plus the `64K tok/TC` OOM ceiling run) execute `Qwen4-35B-A3B` (`40` layers: `30` Tokamax GDN + `10` dense causal `SplashAttention` layers with a local 1-block `TpuQSAIndexer` proxy residual gate — not top-512 block-sparse QSA; `256` top-8 MoE experts + `1` shared expert; `4`-stream Hyper-Connections; `20.48B`-param row-sharded Layer-2 PLE; `248,320` vocab Fused Linear Cross-Entropy) for 20 steps on TPU v7x-8 ([results/v7x-8/training/training_summary.json](results/v7x-8/training/training_summary.json)).
+
+> **Precision, FLOPs & Memory Accounting:**
+> 1. **True Causal MFU vs. Raw TorchTitan Log MFU:** Reported MFU and TFLOPS/chip use True Causal Dense-QSA FLOPs (`20.313 + 245,760 × S / 1e9` GFLOP/tok = `21.320` at `4K`, `24.340` at `16K`, `28.366` at `32K` against `2,307 TF/chip` peak BF16). Archived pre-fix logs used TorchTitan's inherited `Qwen35Model.Config.get_nparams_and_flops()`, which billed the frozen `1.280B` local `ple_table` gather shard (`+7.680 GFLOP/tok`) and non-causal `2×` attention FLOPs (`14.97%–31.50%` raw log MFU); fixed in `training/torchtitan/experiments/tpu/qwen4/modules.py`.
+> 2. **FP32 Master Weights/AdamW vs. BF16 Weights/AdamW:** Standard mixed precision (`dtype="float32"`, `32.68 GiB/TC` AdamW HBM) and pure-BF16 parameter/optimizer precision (`dtype="bfloat16"`, `moment_dtype="parameter"`, `16.35 GiB/TC` AdamW HBM) are separated explicitly below. Restoring FP32 master/AdamW (`+16.33 GiB/TC`) fits cleanly at `32K tok/TC` with `Full-AC` (`16,874 tok/s/chip`) but exceeds `94.74 GiB/TC` under `32K tok/TC` `SAC` (`83.89 + 16.33 = 100.22 GiB/TC`).
+> 3. **Stack vs. Total Peak HBM:** TorchTitan's logged `memory` reports XLA `stack_reservation_gib`; XProf `get_memory_profile` measures full peak HBM (`heap + stack`) at **`70.73 GiB/TC`** (`50.38 + 20.35`, `74.7%`) for Baseline and **`83.89 GiB/TC`** (`49.69 + 34.19`, `88.6%`, `10.85 GiB/TC` free) for `16K b=2`.
+
+| Optimization Stage (`EP=1`) | Master / Reduce | Microbatch (`Tok/TC`) | AC / `LPE` | Tok/s / Chip (`8-Chip Total`) | True Causal MFU (`TF/Chip`) | Step Time | Log Mem (`stack`) | vs. Baseline TPS |
+|---|---|---|---|---:|---:|---:|---:|---|
+| Baseline (`FP32-red`, Eager HC) | `FP32` / `FP32` | `4K × b=4` (`16K`) | `SAC` / `2` | `11,540` (`92,320`) | `10.66%` (`246.0`) | `2.84 s` | `20.35 GiB` | `1.00×` *(reference)* |
+| + BF16 FSDP Reduce (unconfounded) | `FP32` / `BF16` | `4K × b=4` (`16K`) | `SAC` / `2` | `13,052` (`104,416`) | `12.06%` (`278.3`) | `2.51 s` | `16.95 GiB` | `1.13×` (`+13.1%`, `97%` of Step-2 gain) |
+| + PLE Fix + Custom Pallas 4-Stream HC | `FP32` / `BF16` | `4K × b=4` (`16K`) | `SAC` / `2` | **`13,808` (`110,464`)** | `12.76%` (`294.4`) | `2.37 s` | `15.05 GiB` | **`1.20×`** (`+19.7%` fixed-`4K`, FP32 AdamW) |
+| + `32K tok/TC` Batch (`Full-AC`, `LPE=4`) | `FP32` / `BF16` | `4K × b=8` (`32K`) | `Full` / `4` | **`16,874` (`134,992`)** | `15.59%` (`359.7`) | `3.88 s` | `42.19 GiB` | **`1.46×`** *(peak FP32-master throughput)* |
+| BF16 Weights/AdamW + BF16-red | `BF16` / `BF16` | `4K × b=4` (`16K`) | `SAC` / `2` | `13,094` (`104,752`) | `12.10%` (`279.2`) | `2.50 s` | `17.04 GiB` | `1.13×` *(AdamW HBM `32.68→16.35 GiB`)* |
+| + PLE Fix + Pallas HC (BF16 AdamW) | `BF16` / `BF16` | `4K × b=4` (`16K`) | `SAC` / `2` | `13,786` (`110,288`) | `12.74%` (`293.9`) | `2.38 s` | `14.98 GiB` | `1.19×` (`+3.95%` vs. PLE-fix-only `13,262`) |
+| **+ `32K tok/TC` `SAC` & `LPE=4` (`4K b=8`)** | **`BF16` / `BF16`** | **`4K × b=8` (`32K`)** | **`SAC` / `4`** | **`17,558` (`140,464`)** | `16.23%` (`374.3`) | **`3.73 s`** | `35.82 GiB` | **`1.52×`** *(peak `4K` TPS; `n=2` `0.046%`)* |
+| Long-Context `16K × b=2` (Dense QSA) | `BF16` / `BF16` | `16K × b=2` (`32K`) | `SAC` / `4` | `17,096` (`136,768`) | `18.04%` (`416.1`) | `3.83 s` | `34.19 GiB` | `1.48×` *(XProf `step8` HW MXU `28.34%`)* |
+| **Long-Context `32K × b=1` (Dense QSA)** | **`BF16` / `BF16`** | **`32K × b=1` (`32K`)** | **`SAC` / `4`** | `16,512` (`132,096`) | **`20.30%` (`468.4`)** | `3.97 s` | `34.63 GiB` | `1.43×` TPS / **`1.90×` causal MFU**\* (`n=2` `0.048%`) |
+
+*\*At `32K b=1`, token throughput is `-6.0%` below `4K b=8` (`16,512` vs. `17,558 tok/s/chip`); the `1.90×` causal MFU ratio over `4K` baseline reflects `1.43×` throughput × `1.33×` dense causal quadratic attention FLOPs (`28.37` vs. `21.32 GFLOP/tok`).*
+
+![Qwen4-35B-A3B TorchTitan Training Optimization Progression](assets/qwen4_training_mfu_progression.png)
+
+*Real Hugging Face HC Submodule Parity:* Loading the Layer-0 attention Hyper-Connection weights (`model.language_model.layers.0.attn_hyper_connection.*`, 4 of 1,466 safetensors tensors: `w_norm`, `w_down`, `w_up`, `w_inject`; reproduced live on TPU v7x via [training/scripts/test_hf_checkpoint_parity.py](training/scripts/test_hf_checkpoint_parity.py)) directly from `Qwen/Qwen4-35B-A3B` matches eager PyTorch (`loss = 1.515924` vs. `1.515931`, `fwd_mixed_rel_l2 = 0.00315`, `dx_rel_l2 = 0.00307`, `dw_up_rel_l2 = 0.00210`; [results/v7x-8/training/parity/](results/v7x-8/training/parity/)). See [APPENDIX.md](APPENDIX.md) for all 29 completed runs (including `EP=4/8`, online FP8 experts, trainable FSDP-sharded PLE, and the archived `64K tok/TC` OOM log) and Baseline vs. Champion XProf breakdowns.
 
 ---
 
@@ -202,9 +230,27 @@ uv run --with matplotlib --with numpy python3 scripts/generate_charts_v7x8.py
 uv run --with matplotlib --with numpy python3 scripts/generate_charts.py
 ```
 
+### 3. Cloud TPU v7x-8 TorchTitan Training (`2` Hosts × `8` TensorCores)
+
+```bash
+# Apply TorchTitan TPU patches and install the Qwen4-35B-A3B training module & custom Pallas HC kernel
+cd "$TORCHTITAN_DIR"
+git apply "$REPO_DIR/training/torchtitan_tpu.patch"
+cp -r "$REPO_DIR/training/torchtitan/experiments/tpu/"* torchtitan/experiments/tpu/
+
+# Run on both TPU v7x-8 hosts (TPU_WORKER_ID=0 on host 0, TPU_WORKER_ID=1 on host 1)
+TORCHTITAN_DIR="$TORCHTITAN_DIR" MASTER_ADDR="<worker-0-ip>" MASTER_PORT=29510 \
+  "$REPO_DIR/training/scripts/run_training.sh" qwen4_35b_a3b_champ_32k_seq_b1 20
+
+# Regenerate training summary JSON and charts from training logs
+uv run --with matplotlib --with numpy python3 "$REPO_DIR/training/scripts/summarize_and_plot_training.py"
+```
+
 ---
 
 ## Detailed Comparisons, Optimization Appendix & Raw Artifacts
+
+- **Cloud TPU v7x-8 TorchTitan training:** [training/](training/) | **Summary, parity, roofline & XProf reports:** [results/v7x-8/training/](results/v7x-8/training/) | **Charts:** [assets/qwen4_training_mfu_progression.png](assets/qwen4_training_mfu_progression.png), [assets/qwen4_training_ablation_matrix.png](assets/qwen4_training_ablation_matrix.png)
 
 - **Cloud TPU v7x-16 full comparison:** [comparisons/v7x-16-vllm-vs-sglang.md](comparisons/v7x-16-vllm-vs-sglang.md) | **Charts:** [assets/v7x-16/](assets/v7x-16/) | **Raw JSONs & XProf/Roofline:** [results/v7x-16/](results/v7x-16/)
 - **Cloud TPU v7x-8 full comparison:** [comparisons/v7x-8-vllm-vs-sglang.md](comparisons/v7x-8-vllm-vs-sglang.md) | **Charts:** [assets/v7x-8/](assets/v7x-8/) | **Raw JSONs:** [results/v7x-8/](results/v7x-8/)

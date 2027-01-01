@@ -1,0 +1,55 @@
+{
+  "arch_check": {
+    "hf_model_dir": "/models/models/Qwen/Qwen4-35B-A3B",
+    "hf_hidden_size": 2048,
+    "tt_dim": 2048,
+    "hf_num_hidden_layers": 40,
+    "tt_n_layers": 40,
+    "hf_vocab_size": 248320,
+    "tt_vocab_size": 248320,
+    "hf_num_experts": 256,
+    "hf_num_experts_per_tok": 8,
+    "hf_num_streams": 4,
+    "hf_hc_keys_sample": [
+      "model.language_model.hyper_connection_mixer.hc_norm.weight",
+      "model.language_model.hyper_connection_mixer.input_mix_weight_down.weight",
+      "model.language_model.hyper_connection_mixer.input_mix_weight_up.weight",
+      "model.language_model.layers.0.attn_hyper_connection.block_inject_weight.weight",
+      "model.language_model.layers.0.attn_hyper_connection.hc_norm.weight",
+      "model.language_model.layers.0.attn_hyper_connection.input_mix_weight_down.weight",
+      "model.language_model.layers.0.attn_hyper_connection.input_mix_weight_up.weight",
+      "model.language_model.layers.0.mlp_hyper_connection.block_inject_weight.weight",
+      "model.language_model.layers.0.mlp_hyper_connection.hc_norm.weight",
+      "model.language_model.layers.0.mlp_hyper_connection.input_mix_weight_down.weight"
+    ],
+    "total_hf_tensors": 1466
+  },
+  "real_hf_weight_hc_parity": {
+    "hc_prefix_found": "model.language_model.layers.0.attn_hyper_connection.",
+    "shapes": {
+      "w_norm": [
+        8192
+      ],
+      "w_down": [
+        256,
+        8192
+      ],
+      "w_up": [
+        8192,
+        256
+      ],
+      "w_inject": [
+        4,
+        8192
+      ]
+    },
+    "use_combine": true,
+    "fwd_mixed_rel_l2": 0.003154554423734495,
+    "dx_rel_l2": 0.0030700312612341324,
+    "dw_up_rel_l2": 0.00209612326396988,
+    "dw_down_rel_l2": 0.003274065979986757,
+    "dw_norm_rel_l2": 0.0024051005892074713,
+    "loss_eager": 1.5159242153167725,
+    "loss_pallas": 1.5159307718276978
+  }
+}
